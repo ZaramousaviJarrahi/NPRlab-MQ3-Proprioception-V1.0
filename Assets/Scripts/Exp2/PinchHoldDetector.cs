@@ -26,7 +26,12 @@ public class PinchHoldDetector : MonoBehaviour
     public float holdSeconds = 0.5f;     // how long the fingertip must stay still
     public float holdRadius = 0.01f;     // "still" = within 1 cm of where the hold started
     public float pinchDistance = 0.025f; // also counts as a pinch if thumb tip and index tip are this close
+    [Tooltip("Tracking can drop for a few frames while you hold a pinch. Gaps shorter than this " +
+             "do not cancel the hold; the clock simply keeps running.")]
+    public float dropoutTolerance = 0.2f;
     public bool diagnostics = true;      // writes the hand state to the log once a second
+    [Tooltip("Off: pinches are ignored. The trial controller switches this on only while a target is shown.")]
+    public bool armed = true;
 
     [Header("Marker shown where the hold was saved")]
     public Material markerMaterial;      // drag a URP material here, e.g. Assets/Materials/DefaultRed
@@ -43,6 +48,7 @@ public class PinchHoldDetector : MonoBehaviour
     string _logPath;
     int _holdCount;
     float _nextDiag;
+    float _lastPinchedFrame = -1f;
 
     bool _waitForRelease;                // after a hold, ignore until fingers open
     float _pinchStart = -1f;             // when the current pinch began
@@ -94,9 +100,22 @@ public class PinchHoldDetector : MonoBehaviour
                       $"flag={flag} gap_mm={gap * 1000f:F0} pinched={pinched}");
         }
 
+        if (!armed)
+        {
+            // Not listening. If the fingers are already pinched when we get armed,
+            // they must open first, so a held pinch cannot count for the next target.
+            _waitForRelease = pinched;
+            _pinchStart = -1f; _stillStart = -1f; _samples.Clear();
+            return;
+        }
+
+        if (pinched) _lastPinchedFrame = Time.time;
+        else if (!ok && _pinchStart >= 0 && Time.time - _lastPinchedFrame < dropoutTolerance)
+            return;   // brief tracking dropout during a pinch: wait, do not reset
+
         if (!pinched)
         {
-            // Fingers open (or hand lost): reset everything, allow the next hold.
+            // Fingers open (or hand lost for longer than dropoutTolerance): reset, allow the next hold.
             _waitForRelease = false;
             _pinchStart = -1f; _stillStart = -1f; _samples.Clear();
             return;

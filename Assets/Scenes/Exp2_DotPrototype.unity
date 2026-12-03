@@ -2111,6 +2111,7 @@ GameObject:
   - component: {fileID: 968941039}
   - component: {fileID: 968941038}
   - component: {fileID: 968941040}
+  - component: {fileID: 968941041}
   m_Layer: 0
   m_Name: DotTest
   m_TagString: Untagged
@@ -2130,6 +2131,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 77593fb7f6d904a748c818c64c2992f0, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  autoRun: 1
+  useThumbstick: 0
+  dragGain: 2
+  stickSpeed: 0.15
+  requireMoveBeforeConfirm: 1
   dotMaterial: {fileID: 2100000, guid: aaccf03298bebd64a86ba69f38513211, type: 2}
   dotDiameter: 0.03
   idleColour: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
@@ -2167,9 +2173,35 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   holdSeconds: 0.5
   holdRadius: 0.01
+  pinchDistance: 0.025
+  dropoutTolerance: 0.2
+  diagnostics: 1
+  armed: 1
   markerMaterial: {fileID: 2100000, guid: a928133e374e3a04aaf94c572c1268e6, type: 2}
   markerDiameter: 0.015
   markerSeconds: 1
+  markerAtPinchPoint: 1
+--- !u!114 &968941041
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 968941037}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 39bc4482fa77d43a69ca290fac4d1b9f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  pinch: {fileID: 0}
+  dot: {fileID: 0}
+  targetMaterial: {fileID: 2100000, guid: 94cb043b82e3b0141b2d8cfe791cb913, type: 2}
+  targetDiameter: 0.03
+  xRange: {x: -0.2, y: 0.2}
+  yRange: {x: -0.3, y: -0.1}
+  zRange: {x: 0.35, y: 0.5}
+  hideSampleUI: 1
+  pauseBetweenTrials: 1
 --- !u!1001 &1009953105
 PrefabInstance:
   m_ObjectHideFlags: 0

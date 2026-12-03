@@ -20,6 +20,26 @@ using UnityEngine;
 
 public class DotLocalizer : MonoBehaviour
 {
+    [Header("Run mode")]
+    [Tooltip("On: dots appear one after another by themselves (step 1 test). " +
+             "Off: a trial controller calls Begin() and listens to OnConfirmed (step 3).")]
+    public bool autoRun = true;
+    public System.Action<Vector3> OnConfirmed;   // tracking-space position of the confirmed dot
+
+    [Header("How the dot is moved")]
+    [Tooltip("Off: hold the trigger and move the controller (drag). " +
+             "On: use the left thumbstick: push = move left/right and up/down; " +
+             "hold the GRIP and push forward/back = move nearer/further. The left hand can stay still.")]
+    public bool useThumbstick = false;
+    [Tooltip("Drag mode: the dot moves this many times as far as the controller (2 = half the arm movement).")]
+    public float dragGain = 2.0f;
+    [Tooltip("Thumbstick mode: speed at full push, metres per second.")]
+    public float stickSpeed = 0.15f;
+
+    [Header("Safety")]
+    [Tooltip("X only counts after the dot has been moved, so an early press by mistake does nothing.")]
+    public bool requireMoveBeforeConfirm = true;
+
     [Header("Dot")]
     [Tooltip("Drag a URP material here (e.g. Assets/Materials/DefaultYellow). " +
              "Without one, the default sphere material may not render in a URP build.")]
@@ -39,6 +59,7 @@ public class DotLocalizer : MonoBehaviour
     Renderer _dotRenderer;
     Vector3 _lastControllerPos;
     bool _dragging;
+    bool _moved;                       // has the dot been moved since it appeared?
     int _trial;
     float _tSpawn;
     Vector3 _spawnPos;
@@ -79,6 +100,12 @@ public class DotLocalizer : MonoBehaviour
         while (_rig.centerEyeAnchor.localPosition.sqrMagnitude < 1e-4f && Time.time - t0 < 5f)
             yield return null;
         yield return new WaitForSeconds(0.5f);
+        if (autoRun) { _dot.gameObject.SetActive(true); NewDot(); }
+    }
+
+    // Called by the trial controller: show a new dot at a random place.
+    public void Begin()
+    {
         _dot.gameObject.SetActive(true);
         NewDot();
     }
@@ -95,16 +122,38 @@ public class DotLocalizer : MonoBehaviour
         if (trigger && !_dragging) { _dragging = true; _lastControllerPos = c; }
         else if (!trigger) _dragging = false;
 
-        if (_dragging)
+        if (useThumbstick)
         {
-            _dot.localPosition += c - _lastControllerPos;
+            _dragging = false;
+            Vector2 st = OVRInput.Get(OVRInput.Axis2D.PrimaryThumbstick, L);
+            if (st.sqrMagnitude > 0.01f)
+            {
+                // Directions follow the head's facing (yaw), so "right" is always the participant's right.
+                Vector3 fwd = _rig.centerEyeAnchor.localRotation * Vector3.forward; fwd.y = 0;
+                if (fwd.sqrMagnitude < 1e-6f) fwd = Vector3.forward;
+                Quaternion yaw = Quaternion.LookRotation(fwd.normalized, Vector3.up);
+                bool depth = OVRInput.Get(OVRInput.Button.PrimaryHandTrigger, L);   // grip held
+                Vector3 move = depth ? new Vector3(st.x, 0, st.y) : new Vector3(st.x, st.y, 0);
+                _dot.localPosition += yaw * move * stickSpeed * Time.deltaTime;
+                _moved = true;
+                _dragging = true;   // shows the "moving" colour
+            }
+        }
+        else if (_dragging)
+        {
+            Vector3 delta = (c - _lastControllerPos) * dragGain;
+            if (delta.sqrMagnitude > 1e-8f) _moved = true;
+            _dot.localPosition += delta;
             _lastControllerPos = c;
         }
 
-        if (OVRInput.GetDown(OVRInput.Button.One, L))        // X  (with LTouch, X = Button.One)
+        if (OVRInput.GetDown(OVRInput.Button.One, L)        // X  (with LTouch, X = Button.One)
+            && (_moved || !requireMoveBeforeConfirm))
         {
+            Vector3 confirmed = _dot.localPosition;
             Confirm();
-            NewDot();
+            if (autoRun) NewDot();
+            else { _dot.gameObject.SetActive(false); OnConfirmed?.Invoke(confirmed); return; }
         }
         else if (OVRInput.GetDown(OVRInput.Button.Two, L))   // Y  (with LTouch, Y = Button.Two)
         {
@@ -133,6 +182,7 @@ public class DotLocalizer : MonoBehaviour
         _spawnPos = _dot.localPosition;
         _tSpawn = Time.time;
         _dragging = false;
+        _moved = false;
         _trial++;
         Debug.Log($"DotLocalizer: dot {_trial} placed at {_dot.localPosition} (head at {headPos})");
     }
