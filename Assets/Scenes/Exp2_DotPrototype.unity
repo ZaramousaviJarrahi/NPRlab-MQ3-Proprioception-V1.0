@@ -2110,6 +2110,7 @@ GameObject:
   m_Component:
   - component: {fileID: 968941039}
   - component: {fileID: 968941038}
+  - component: {fileID: 968941040}
   m_Layer: 0
   m_Name: DotTest
   m_TagString: Untagged
@@ -2152,6 +2153,23 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &968941040
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 968941037}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 42cff978cefeb4ead8cf09a2015a7560, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  holdSeconds: 0.5
+  holdRadius: 0.01
+  markerMaterial: {fileID: 2100000, guid: a928133e374e3a04aaf94c572c1268e6, type: 2}
+  markerDiameter: 0.015
+  markerSeconds: 1
 --- !u!1001 &1009953105
 PrefabInstance:
   m_ObjectHideFlags: 0
