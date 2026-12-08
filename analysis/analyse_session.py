@@ -180,12 +180,12 @@ def cue_sample_index(tf, hand):
     zeroes it at the warning tone AND again at the cue, so every trial contains
     two ramps from zero and the column cannot tell them apart. Anything that
     looked up "the start of the trial" as sample 0 was therefore reading the
-    WARNING, which on P60 Visit 1 sat a median 2.5 s earlier - and right after
+    WARNING, which on P60 Visit 1 sat a median 3.0 s earlier - and right after
     the participant had repositioned their hand at home, so it was still moving.
 
     What that cost, measured on P60 Visit 1 (60 trials):
       - speed_at_cue_mps read the warning. 24/60 trials looked like anticipation
-        (>100 mm/s). At the actual cue only 2/60 are above it, median 14 mm/s,
+        (>100 mm/s). At the actual cue only 1/60 are above it, median 14 mm/s,
         which is below the 32 mm/s tracking-noise floor. There was no
         anticipation problem; there was a column measuring the wrong instant.
       - the reach axis for grasp 1 started at the warning position, a median
