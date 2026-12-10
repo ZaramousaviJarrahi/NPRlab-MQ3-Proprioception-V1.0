@@ -2112,6 +2112,7 @@ GameObject:
   - component: {fileID: 968941038}
   - component: {fileID: 968941040}
   - component: {fileID: 968941041}
+  - component: {fileID: 968941042}
   m_Layer: 0
   m_Name: DotTest
   m_TagString: Untagged
@@ -2183,6 +2184,7 @@ MonoBehaviour:
   markerDiameter: 0.015
   markerSeconds: 1
   markerAtPinchPoint: 1
+  showMarker: 1
 --- !u!114 &968941041
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2197,6 +2199,15 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   pinch: {fileID: 0}
   dot: {fileID: 0}
+  handCondition: 1
+  useBlocks: 1
+  participantNumber: 1
+  repeatsPerBlock: 1
+  restSeconds: 5
+  runToolCheck: 0
+  toolCheckRepeats: 1
+  home: {fileID: 0}
+  holdBeforeGo: {x: 0.5, y: 1}
   targetMaterial: {fileID: 2100000, guid: 94cb043b82e3b0141b2d8cfe791cb913, type: 2}
   targetDiameter: 0.03
   useFixedLayout: 1
@@ -2214,6 +2225,37 @@ MonoBehaviour:
   zRange: {x: 0.35, y: 0.5}
   hideSampleUI: 1
   pauseBetweenTrials: 1
+--- !u!114 &968941042
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 968941037}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5dec4c1a40cbe4ae287d3a3493c06249, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  useFixedHome: 1
+  homeRight: 0.06
+  homeBelowEyes: 0.3
+  homeAhead: 0.15
+  homeRadius: 0.04
+  exitMargin: 0.01
+  markerMaterial: {fileID: 0}
+  markerDiameter: 0.02
+  awayColour: {r: 0.6, g: 0.6, b: 0.6, a: 1}
+  atHomeColour: {r: 0, g: 1, b: 0, a: 1}
+  farDistance: 0.5
+  slowestIntervalSeconds: 0.7
+  fastestIntervalSeconds: 0.07
+  volume: 0.6
+  homeSet: 0
+  homePosition: {x: 0, y: 0, z: 0}
+  handTracked: 0
+  atHome: 0
+  distanceToHome: -1
 --- !u!1001 &1009953105
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -4079,6 +4121,10 @@ PrefabInstance:
     - target: {fileID: 5942352356208557289, guid: 90e50ed5da21320459bef15430974648, type: 3}
       propertyPath: m_Name
       value: OVR Sample Canvas
+      objectReference: {fileID: 0}
+    - target: {fileID: 5942352356208557291, guid: 90e50ed5da21320459bef15430974648, type: 3}
+      propertyPath: m_PresetInfoIsWorld
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 5942352356363341364, guid: 90e50ed5da21320459bef15430974648, type: 3}
       propertyPath: m_text

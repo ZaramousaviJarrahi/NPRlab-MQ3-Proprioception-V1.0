@@ -1,6 +1,10 @@
-// Exp 2 prototype, step 4: one full trial, repeated, at 9 FIXED target positions.
+// Exp 2 prototype: steps 2-4. Home, go tone, reach, dot, in ABBA / BAAB blocks.
 //
-//   1. TARGET   A ball appears at one of 9 fixed places (see 'Fixed target layout'). Reach with the RIGHT hand,
+//   START    Home is placed from the eyes at the start (fixed, like the targets). Sit still and look ahead.
+//   0. HOME     Hand hidden. Clicks + grey/green marker guide the hand home (Exp2Home).
+//               Hand held at home for a random 0.5-1.0 s -> GO.
+//   1. GO       Go tone. Clicks stop, marker disappears. Target appears.
+//      TARGET   A ball appears at one of 9 fixed places (see 'Fixed target layout'). Reach with the RIGHT hand,
 //               pinch it, and hold still (PinchHoldDetector decides when).
 //   2. SAVED    A short tone. The target disappears.
 //   3. DOT      The yellow dot appears at a random place. Move it with the LEFT
@@ -36,6 +40,31 @@ public class Exp2TrialController : MonoBehaviour
     [Tooltip("Visible: hand seen during the reach. Hidden: never seen. " +
              "In both, the hand is hidden from the pinch until the dot is confirmed.")]
     public HandCondition handCondition = HandCondition.Visible;
+
+    [Header("Blocks (step 4)")]
+    [Tooltip("ON: 4 blocks, ABBA for odd participant numbers, BAAB for even (A = visible, B = hidden). " +
+             "The Hand Condition above is then set by the block. OFF: endless trials in the Hand Condition above.")]
+    public bool useBlocks = true;
+    [Tooltip("Odd = ABBA, even = BAAB.")]
+    public int participantNumber = 1;
+    [Tooltip("Each of the 9 positions this many times per block. 5 -> 45 trials per block, 90 per condition.")]
+    public int repeatsPerBlock = 5;
+    [Tooltip("Rest between blocks, seconds. Two beeps at the start, one beep at the end.")]
+    public float restSeconds = 30f;
+
+    [Header("Dot tool check (baseline)")]
+    [Tooltip("Before the blocks: the ball stays VISIBLE and the participant puts the dot on it. No reaching. " +
+             "Measures the error of the dot tool itself (hand control, tiredness), separate from hand localisation.")]
+    public bool runToolCheck = true;
+    [Tooltip("Each of the 9 positions this many times. 2 -> 18 trials, about 3-4 minutes.")]
+    public int toolCheckRepeats = 2;
+    bool _toolCheck;                              // true while running the tool check
+
+    [Header("Home and go (step 3)")]
+    public Exp2Home home;                         // found or added automatically
+    [Tooltip("The hand must stay at home a random time between these (seconds) before the go tone. " +
+             "Random, so the go cannot be predicted.")]
+    public Vector2 holdBeforeGo = new Vector2(0.5f, 1.0f);
     Exp2HandHider _hider;
     bool _handSeenThisReach;
 
@@ -70,7 +99,9 @@ public class Exp2TrialController : MonoBehaviour
     OVRCameraRig _rig;
     Transform _target;
     AudioSource _audio;
-    AudioClip _tone;
+    AudioClip _tone, _goTone, _restTone;
+    int _block;                                   // 1..4, 0 when blocks are off
+    float _tGo, _tLeftHome;
     string _logPath;
     int _trial;
     Vector3 _headAtStart, _targetPos, _pinchPos;
@@ -97,6 +128,9 @@ public class Exp2TrialController : MonoBehaviour
         _hider = FindFirstObjectByType<Exp2HandHider>();
         if (_hider == null) _hider = gameObject.AddComponent<Exp2HandHider>();
         _hider.Hide();                // start hidden; shown at the target only if Visible
+        if (home == null) home = FindFirstObjectByType<Exp2Home>();
+        if (home == null) home = gameObject.AddComponent<Exp2Home>();
+        if (home.markerMaterial == null) home.markerMaterial = targetMaterial;   // same look as the target, colour changes
         pinch.showMarker = false;     // the red marker would show where the pinch was saved
 
         // The controller runs the show: the dot waits to be called, pinches only count when armed.
@@ -116,15 +150,18 @@ public class Exp2TrialController : MonoBehaviour
         go.SetActive(false);
 
         _audio = gameObject.AddComponent<AudioSource>();
-        _tone = MakeTone(880f, 0.12f);
+        _tone = MakeTone(880f, 0.12f);       // pinch saved
+        _goTone = MakeTone(600f, 0.20f);     // go: lower and longer, so it is not confused with the others
+        _restTone = MakeTone(500f, 0.15f);   // rest start (twice) / rest end (once)
 
         string dir = Path.Combine(Application.persistentDataPath, "Exp2Proto");
         Directory.CreateDirectory(dir);
-        _logPath = Path.Combine(dir, "trials_log_" + System.DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".csv");
+        _logPath = Path.Combine(dir, "trials_log_P" + participantNumber + "_" + System.DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".csv");
         File.WriteAllText(_logPath,
             "trial,loc_id,col,depth,t_target_s,t_pinch_s,t_dot_s," +
             "target_x,target_y,target_z,pinch_x,pinch_y,pinch_z,dot_x,dot_y,dot_z," +
-            "reach_err_mm,loc_err_mm,perceived_err_mm,condition,hand_seen_in_reach\n");
+            "reach_err_mm,loc_err_mm,perceived_err_mm,condition,hand_seen_in_reach," +
+            "participant,block,t_go_s,t_left_home_s,home_x,home_y,home_z\n");
         Debug.Log("Exp2TrialController: logging to " + _logPath);
 
         yield return new WaitForSeconds(1.5f);           // let tracking settle
@@ -137,37 +174,127 @@ public class Exp2TrialController : MonoBehaviour
                 Debug.Log($"Exp2TrialController: position {i} = column {columns[i % 3]:F2} m right, " +
                           $"depth {depths[i / 3]:F2} m ahead, {belowEyes:F2} m below eyes");
 
-        while (true)
+        // START: place home. Fixed (default): from the head at the start, like the targets.
+        home.ShowMarker(false);
+        if (home.useFixedHome) home.SetFixed(_headAtStart, _yawAtStart);
+        else Debug.Log("Exp2TrialController: hold the right hand at home, still, and press Y (left controller) or M.");
+        while (!home.homeSet)
         {
-            _trial++;
-
-            // 1. TARGET
-            _targetPos = useFixedLayout ? NextFixedTarget() : RandomTarget();
-            _target.localPosition = _targetPos;
-            _target.gameObject.SetActive(true);
-            if (handCondition == HandCondition.Visible) _hider.Show(); else _hider.Hide();
-            _handSeenThisReach = !_hider.hidden;   // what really happened, for the log
-            _tTarget = Time.time;
-            _gotPinch = false;
-            pinch.armed = true;
-            while (!_gotPinch) yield return null;
-
-            // 2. SAVED: tone, target gone, stop listening to pinches
-            pinch.armed = false;
-            _hider.Hide();                         // both conditions: no hand from here to the dot confirm
-            _target.gameObject.SetActive(false);
-            _audio.PlayOneShot(_tone);
-
-            // 3. DOT
-            _gotDot = false;
-            dot.Begin(_pinchPos);   // new dot never starts on top of the pinch point
-            while (!_gotDot) yield return null;
-
-            Save(Time.time);
-
-            // 4. PAUSE
-            yield return new WaitForSeconds(pauseBetweenTrials);
+            if (OVRInput.GetDown(OVRInput.Button.Two, OVRInput.Controller.LTouch) || Input.GetKeyDown(KeyCode.M))
+                home.Measure();
+            yield return null;
         }
+        yield return new WaitForSeconds(1.0f);
+
+        // DOT TOOL CHECK: ball visible, put the dot on it. Block 0 in the log.
+        if (runToolCheck)
+        {
+            _toolCheck = true; _block = 0;
+            Debug.Log($"Exp2TrialController: DOT TOOL CHECK, {9 * toolCheckRepeats} trials. Put the dot on the ball.");
+            int[] deck = new int[9 * Mathf.Max(1, toolCheckRepeats)];
+            for (int k = 0; k < deck.Length; k++) deck[k] = k % 9;
+            for (int i = deck.Length - 1; i > 0; i--) { int j = Random.Range(0, i + 1); (deck[i], deck[j]) = (deck[j], deck[i]); }
+            foreach (int loc in deck) yield return RunToolCheckTrial(loc);
+            _toolCheck = false;
+            Debug.Log("Exp2TrialController: tool check done.");
+            _audio.PlayOneShot(_restTone);
+            yield return new WaitForSeconds(2.0f);
+        }
+
+        string order = participantNumber % 2 == 1 ? "ABBA" : "BAAB";
+        if (useBlocks) Debug.Log($"Exp2TrialController: participant {participantNumber}, block order {order} (A = visible, B = hidden).");
+
+        int nBlocks = useBlocks ? order.Length : 1;
+        for (int b = 0; b < nBlocks; b++)
+        {
+            _block = useBlocks ? b + 1 : 0;
+            if (useBlocks) handCondition = order[b] == 'A' ? HandCondition.Visible : HandCondition.Hidden;
+            _deck = null;                                  // fresh shuffled deck for each block
+            int nTrials = useBlocks ? 9 * repeatsPerBlock : int.MaxValue;
+            Debug.Log($"Exp2TrialController: BLOCK {_block} starts, hand {handCondition}, {(useBlocks ? nTrials.ToString() : "endless")} trials.");
+
+            for (int t = 0; t < nTrials; t++)
+                yield return RunTrial();
+
+            if (useBlocks && b < nBlocks - 1)
+            {
+                Debug.Log($"Exp2TrialController: block {_block} done. Rest {restSeconds:F0} s.");
+                _audio.PlayOneShot(_restTone); yield return new WaitForSeconds(0.25f); _audio.PlayOneShot(_restTone);
+                yield return new WaitForSeconds(restSeconds);
+                _audio.PlayOneShot(_restTone);
+                yield return new WaitForSeconds(1.0f);
+            }
+        }
+        Debug.Log("Exp2TrialController: SESSION COMPLETE. Log: " + _logPath);
+        _audio.PlayOneShot(MakeTone(700f, 0.6f));
+    }
+
+    // One tool-check trial: the ball is shown and STAYS visible; the dot is placed on it.
+    // The hand is hidden and not used. Error = dot vs ball = error of the dot tool.
+    IEnumerator RunToolCheckTrial(int loc)
+    {
+        _trial++;
+        _hider.Hide();
+        _loc = loc;
+        _targetPos = FixedPosition(loc);
+        _target.localPosition = _targetPos;
+        _target.gameObject.SetActive(true);
+        _tGo = _tTarget = Time.time;
+        _tLeftHome = -1f;
+        _handSeenThisReach = false;
+        _gotDot = false;
+        dot.Begin(_targetPos);   // dot starts at least 10 cm from the ball
+        while (!_gotDot) yield return null;
+        _target.gameObject.SetActive(false);
+        Save(Time.time);
+        yield return new WaitForSeconds(pauseBetweenTrials);
+    }
+
+    IEnumerator RunTrial()
+    {
+        _trial++;
+
+        // 0. HOME: hand hidden in both conditions; clicks + marker guide it back.
+        _hider.Hide();
+        home.ShowMarker(true);
+        home.BeginGuide();
+        float wait = Random.Range(holdBeforeGo.x, holdBeforeGo.y);
+        while (home.HeldSeconds < wait) yield return null;   // leaving home sets HeldSeconds back to 0
+
+        // 1. GO: sound off, marker off, go tone, target on.
+        home.EndGuide();
+        home.ShowMarker(false);
+        _targetPos = useFixedLayout ? NextFixedTarget() : RandomTarget();
+        _target.localPosition = _targetPos;
+        _target.gameObject.SetActive(true);
+        if (handCondition == HandCondition.Visible) _hider.Show(); else _hider.Hide();
+        _handSeenThisReach = !_hider.hidden;   // what really happened, for the log
+        _audio.PlayOneShot(_goTone);
+        _tGo = _tTarget = Time.time;
+        _tLeftHome = -1f;
+        _gotPinch = false;
+        pinch.armed = true;
+        while (!_gotPinch)
+        {
+            if (_tLeftHome < 0f && home.handTracked && !home.atHome) _tLeftHome = Time.time;   // reaction time
+            yield return null;
+        }
+
+        // 2. SAVED: tone, target gone, stop listening to pinches
+        pinch.armed = false;
+        _hider.Hide();                         // both conditions: no hand from here to the dot confirm
+        _target.gameObject.SetActive(false);
+        _audio.PlayOneShot(_tone);
+
+        // 3. DOT
+        _gotDot = false;
+        dot.Begin(_pinchPos);   // new dot never starts on top of the pinch point
+        while (!_gotDot) yield return null;
+
+        Save(Time.time);
+
+        // 4. PAUSE
+        yield return new WaitForSeconds(pauseBetweenTrials);
     }
 
     // Meta's sample scene comes with UI pointer rays on both hands and controllers,
@@ -200,13 +327,16 @@ public class Exp2TrialController : MonoBehaviour
         return _headAtStart + _yawAtStart * offset;
     }
 
-    // Takes the next position from a shuffled deck of all 9, so each position comes once
-    // before any comes again. (The real block order, ABBA with 10 repeats, is step 6.)
+    // Takes the next position from a shuffled deck. With blocks: each of the 9 positions
+    // 'repeatsPerBlock' times, in random order, a fresh deck every block. Without blocks: all 9,
+    // each once before any comes again.
     Vector3 NextFixedTarget()
     {
         if (_deck == null || _deckPos >= _deck.Length)
         {
-            _deck = new int[] { 0, 1, 2, 3, 4, 5, 6, 7, 8 };
+            int reps = useBlocks ? Mathf.Max(1, repeatsPerBlock) : 1;
+            _deck = new int[9 * reps];
+            for (int k = 0; k < _deck.Length; k++) _deck[k] = k % 9;
             for (int i = _deck.Length - 1; i > 0; i--) { int j = Random.Range(0, i + 1); (_deck[i], _deck[j]) = (_deck[j], _deck[i]); }
             _deckPos = 0;
         }
@@ -226,6 +356,7 @@ public class Exp2TrialController : MonoBehaviour
 
     void Save(float tDot)
     {
+        if (_toolCheck) { SaveToolCheck(tDot); return; }
         float reach = Vector3.Distance(_pinchPos, _targetPos) * 1000f;
         float loc = Vector3.Distance(_dotPos, _pinchPos) * 1000f;
         float perc = Vector3.Distance(_dotPos, _targetPos) * 1000f;
@@ -235,9 +366,28 @@ public class Exp2TrialController : MonoBehaviour
         sb.Append(_trial).Append(',').Append(_loc).Append(',').Append(col).Append(',').Append(dep).Append(',').Append(F(_tTarget)).Append(',').Append(F(_tPinch)).Append(',').Append(F(tDot)).Append(',')
           .Append(V(_targetPos)).Append(',').Append(V(_pinchPos)).Append(',').Append(V(_dotPos)).Append(',')
           .Append(M(reach)).Append(',').Append(M(loc)).Append(',').Append(M(perc)).Append(',')
-          .Append(handCondition).Append(',').Append(_handSeenThisReach ? 1 : 0).Append('\n');
+          .Append(handCondition).Append(',').Append(_handSeenThisReach ? 1 : 0).Append(',')
+          .Append(participantNumber).Append(',').Append(_block).Append(',')
+          .Append(F(_tGo)).Append(',').Append(_tLeftHome >= 0f ? F(_tLeftHome) : "").Append(',')
+          .Append(V(home.homePosition)).Append('\n');
         File.AppendAllText(_logPath, sb.ToString());
         Debug.Log($"Exp2TrialController: trial {_trial} position {_loc} reach {reach:F0} mm, localisation {loc:F0} mm, perceived {perc:F0} mm");
+    }
+
+    // Same columns as a normal trial. No pinch: pinch and reach/localisation errors are empty.
+    // perceived_err_mm = dot vs ball = the TOOL ERROR. condition = ToolCheck, block = 0.
+    void SaveToolCheck(float tDot)
+    {
+        float tool = Vector3.Distance(_dotPos, _targetPos) * 1000f;
+        var sb = new StringBuilder();
+        sb.Append(_trial).Append(',').Append(_loc).Append(',').Append(F(columns[_loc % 3])).Append(',').Append(F(depths[_loc / 3])).Append(',')
+          .Append(F(_tTarget)).Append(",,").Append(F(tDot)).Append(',')
+          .Append(V(_targetPos)).Append(",,,,").Append(V(_dotPos)).Append(',')
+          .Append(",,").Append(M(tool)).Append(',')
+          .Append("ToolCheck,0,").Append(participantNumber).Append(",0,")
+          .Append(F(_tGo)).Append(",,").Append(V(home.homePosition)).Append('\n');
+        File.AppendAllText(_logPath, sb.ToString());
+        Debug.Log($"Exp2TrialController: tool check {_trial} position {_loc}: dot {tool:F0} mm from the ball");
     }
 
     static AudioClip MakeTone(float hz, float seconds)
