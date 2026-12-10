@@ -14,7 +14,10 @@
 //     perceived_err_mm  = dot vs target          (where you think you landed vs the target)
 // Log: Android/data/<app id>/files/Exp2Proto/trials_log_<date>.csv
 //
-// Hand visible vs hidden is NOT done yet: the hand is always visible in this prototype.
+// Hand condition (step 2): set 'Hand Condition' in the Inspector.
+//   Visible: the hand is seen during the reach.  Hidden: never seen.
+//   In BOTH: the hand is hidden from the pinch until the dot is confirmed, and during the pause,
+//   so the dot task is the same in both conditions. Only vision during the reach differs.
 // Prototype only. Nothing here is used by the Exp 1 app.
 
 using System.Collections;
@@ -27,6 +30,14 @@ public class Exp2TrialController : MonoBehaviour
     [Header("Parts (found automatically if left empty)")]
     public PinchHoldDetector pinch;
     public DotLocalizer dot;
+
+    public enum HandCondition { Visible, Hidden }
+    [Header("Hand condition")]
+    [Tooltip("Visible: hand seen during the reach. Hidden: never seen. " +
+             "In both, the hand is hidden from the pinch until the dot is confirmed.")]
+    public HandCondition handCondition = HandCondition.Visible;
+    Exp2HandHider _hider;
+    bool _handSeenThisReach;
 
     [Header("Target")]
     public Material targetMaterial;              // drag a URP material, e.g. Assets/Materials/Lit
@@ -83,6 +94,11 @@ public class Exp2TrialController : MonoBehaviour
 
         if (hideSampleUI) HideSampleUI();
 
+        _hider = FindFirstObjectByType<Exp2HandHider>();
+        if (_hider == null) _hider = gameObject.AddComponent<Exp2HandHider>();
+        _hider.Hide();                // start hidden; shown at the target only if Visible
+        pinch.showMarker = false;     // the red marker would show where the pinch was saved
+
         // The controller runs the show: the dot waits to be called, pinches only count when armed.
         dot.autoRun = false;
         pinch.armed = false;
@@ -108,7 +124,7 @@ public class Exp2TrialController : MonoBehaviour
         File.WriteAllText(_logPath,
             "trial,loc_id,col,depth,t_target_s,t_pinch_s,t_dot_s," +
             "target_x,target_y,target_z,pinch_x,pinch_y,pinch_z,dot_x,dot_y,dot_z," +
-            "reach_err_mm,loc_err_mm,perceived_err_mm\n");
+            "reach_err_mm,loc_err_mm,perceived_err_mm,condition,hand_seen_in_reach\n");
         Debug.Log("Exp2TrialController: logging to " + _logPath);
 
         yield return new WaitForSeconds(1.5f);           // let tracking settle
@@ -129,6 +145,8 @@ public class Exp2TrialController : MonoBehaviour
             _targetPos = useFixedLayout ? NextFixedTarget() : RandomTarget();
             _target.localPosition = _targetPos;
             _target.gameObject.SetActive(true);
+            if (handCondition == HandCondition.Visible) _hider.Show(); else _hider.Hide();
+            _handSeenThisReach = !_hider.hidden;   // what really happened, for the log
             _tTarget = Time.time;
             _gotPinch = false;
             pinch.armed = true;
@@ -136,6 +154,7 @@ public class Exp2TrialController : MonoBehaviour
 
             // 2. SAVED: tone, target gone, stop listening to pinches
             pinch.armed = false;
+            _hider.Hide();                         // both conditions: no hand from here to the dot confirm
             _target.gameObject.SetActive(false);
             _audio.PlayOneShot(_tone);
 
@@ -215,7 +234,8 @@ public class Exp2TrialController : MonoBehaviour
         string dep = _loc >= 0 ? F(depths[_loc / 3]) : "";
         sb.Append(_trial).Append(',').Append(_loc).Append(',').Append(col).Append(',').Append(dep).Append(',').Append(F(_tTarget)).Append(',').Append(F(_tPinch)).Append(',').Append(F(tDot)).Append(',')
           .Append(V(_targetPos)).Append(',').Append(V(_pinchPos)).Append(',').Append(V(_dotPos)).Append(',')
-          .Append(M(reach)).Append(',').Append(M(loc)).Append(',').Append(M(perc)).Append('\n');
+          .Append(M(reach)).Append(',').Append(M(loc)).Append(',').Append(M(perc)).Append(',')
+          .Append(handCondition).Append(',').Append(_handSeenThisReach ? 1 : 0).Append('\n');
         File.AppendAllText(_logPath, sb.ToString());
         Debug.Log($"Exp2TrialController: trial {_trial} position {_loc} reach {reach:F0} mm, localisation {loc:F0} mm, perceived {perc:F0} mm");
     }

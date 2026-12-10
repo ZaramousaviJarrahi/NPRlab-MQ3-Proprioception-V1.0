@@ -41,6 +41,9 @@ public class PinchHoldDetector : MonoBehaviour
     public float markerDiameter = 0.015f;
     public float markerSeconds = 1.0f;
     public bool markerAtPinchPoint = true; // true: marker between thumb and index; false: at the index tip
+    [Tooltip("Off in the real task: the marker shows exactly where the pinch was saved, " +
+             "which is the answer the participant must give with the dot.")]
+    public bool showMarker = true;
 
     // Other scripts (step 3) can listen for this: called with the saved pinch point.
     public System.Action<Vector3> OnHold;
@@ -171,7 +174,7 @@ public class PinchHoldDetector : MonoBehaviour
         File.AppendAllText(_logPath, sb.ToString());
 
         _marker.localPosition = markerAtPinchPoint ? pinchPt : tip;
-        _marker.gameObject.SetActive(true);
+        _marker.gameObject.SetActive(showMarker);
         _markerUntil = Time.time + markerSeconds;
         Debug.Log($"PinchHoldDetector: hold {_holdCount} at {tip}, spread {spreadMm:F1} mm");
         OnHold?.Invoke(pinchPt);
