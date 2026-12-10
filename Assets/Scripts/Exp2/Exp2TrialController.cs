@@ -1,6 +1,6 @@
-// Exp 2 prototype, step 3: one full trial, repeated.
+// Exp 2 prototype, step 4: one full trial, repeated, at 9 FIXED target positions.
 //
-//   1. TARGET   A ball appears in front of you. Reach with the RIGHT hand,
+//   1. TARGET   A ball appears at one of 9 fixed places (see 'Fixed target layout'). Reach with the RIGHT hand,
 //               pinch it, and hold still (PinchHoldDetector decides when).
 //   2. SAVED    A short tone. The target disappears.
 //   3. DOT      The yellow dot appears at a random place. Move it with the LEFT
@@ -31,6 +31,18 @@ public class Exp2TrialController : MonoBehaviour
     [Header("Target")]
     public Material targetMaterial;              // drag a URP material, e.g. Assets/Materials/Lit
     public float targetDiameter = 0.03f;         // 3 cm
+    [Header("Fixed target layout (step 4)")]
+    [Tooltip("ON = the 9 fixed positions below. OFF = random positions (old prototype).")]
+    public bool useFixedLayout = true;
+    [Tooltip("Columns, metres to the RIGHT of the eyes (negative = left). Centred 6 cm right so the right hand " +
+             "never reaches far across the body. Hardest target uses about 88% of a 152 cm person's reach.")]
+    public float[] columns = { -0.06f, 0.06f, 0.18f };
+    [Tooltip("Depths, metres IN FRONT of the eyes: near, middle, far.")]
+    public float[] depths = { 0.25f, 0.35f, 0.45f };
+    [Tooltip("All 9 targets sit on one flat level this far BELOW the eyes. 0.15 = Exp 1's middle row.")]
+    public float belowEyes = 0.15f;
+
+    [Header("Random targets (only used when Fixed layout is OFF)")]
     [Tooltip("Where targets appear, relative to the head at the start (metres).")]
     public Vector2 xRange = new Vector2(-0.20f, 0.20f);
     public Vector2 yRange = new Vector2(-0.30f, -0.10f);
@@ -54,6 +66,9 @@ public class Exp2TrialController : MonoBehaviour
     float _tTarget, _tPinch;
     bool _gotPinch, _gotDot;
     Vector3 _dotPos;
+    Quaternion _yawAtStart = Quaternion.identity;
+    int _loc = -1;                       // 0..8 = which fixed position, -1 = random
+    int[] _deck; int _deckPos;           // the 9 positions, shuffled; every position once before any repeats
 
     IEnumerator Start()
     {
@@ -91,20 +106,27 @@ public class Exp2TrialController : MonoBehaviour
         Directory.CreateDirectory(dir);
         _logPath = Path.Combine(dir, "trials_log_" + System.DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".csv");
         File.WriteAllText(_logPath,
-            "trial,t_target_s,t_pinch_s,t_dot_s," +
+            "trial,loc_id,col,depth,t_target_s,t_pinch_s,t_dot_s," +
             "target_x,target_y,target_z,pinch_x,pinch_y,pinch_z,dot_x,dot_y,dot_z," +
             "reach_err_mm,loc_err_mm,perceived_err_mm\n");
         Debug.Log("Exp2TrialController: logging to " + _logPath);
 
         yield return new WaitForSeconds(1.5f);           // let tracking settle
         _headAtStart = _rig.centerEyeAnchor.localPosition;
+        // Like Exp 1: the layout faces the way the head faced at the start (turn only, no tilt),
+        // and then stays fixed in the room.
+        _yawAtStart = Quaternion.Euler(0f, _rig.centerEyeAnchor.localRotation.eulerAngles.y, 0f);
+        if (useFixedLayout)
+            for (int i = 0; i < 9; i++)
+                Debug.Log($"Exp2TrialController: position {i} = column {columns[i % 3]:F2} m right, " +
+                          $"depth {depths[i / 3]:F2} m ahead, {belowEyes:F2} m below eyes");
 
         while (true)
         {
             _trial++;
 
             // 1. TARGET
-            _targetPos = RandomTarget();
+            _targetPos = useFixedLayout ? NextFixedTarget() : RandomTarget();
             _target.localPosition = _targetPos;
             _target.gameObject.SetActive(true);
             _tTarget = Time.time;
@@ -152,8 +174,30 @@ public class Exp2TrialController : MonoBehaviour
         Debug.Log($"Exp2TrialController: hid {n} sample UI objects (rays, event system, panels, gaze pointer).");
     }
 
+    // Position number: 0-2 near row (left to right), 3-5 middle row, 6-8 far row.
+    Vector3 FixedPosition(int i)
+    {
+        var offset = new Vector3(columns[i % 3], -belowEyes, depths[i / 3]);
+        return _headAtStart + _yawAtStart * offset;
+    }
+
+    // Takes the next position from a shuffled deck of all 9, so each position comes once
+    // before any comes again. (The real block order, ABBA with 10 repeats, is step 6.)
+    Vector3 NextFixedTarget()
+    {
+        if (_deck == null || _deckPos >= _deck.Length)
+        {
+            _deck = new int[] { 0, 1, 2, 3, 4, 5, 6, 7, 8 };
+            for (int i = _deck.Length - 1; i > 0; i--) { int j = Random.Range(0, i + 1); (_deck[i], _deck[j]) = (_deck[j], _deck[i]); }
+            _deckPos = 0;
+        }
+        _loc = _deck[_deckPos++];
+        return FixedPosition(_loc);
+    }
+
     Vector3 RandomTarget()
     {
+        _loc = -1;
         // Fixed to the head position at the start and the room's forward direction,
         // so targets do not follow the head around during the session.
         return _headAtStart + new Vector3(Random.Range(xRange.x, xRange.y),
@@ -167,11 +211,13 @@ public class Exp2TrialController : MonoBehaviour
         float loc = Vector3.Distance(_dotPos, _pinchPos) * 1000f;
         float perc = Vector3.Distance(_dotPos, _targetPos) * 1000f;
         var sb = new StringBuilder();
-        sb.Append(_trial).Append(',').Append(F(_tTarget)).Append(',').Append(F(_tPinch)).Append(',').Append(F(tDot)).Append(',')
+        string col = _loc >= 0 ? F(columns[_loc % 3]) : "";
+        string dep = _loc >= 0 ? F(depths[_loc / 3]) : "";
+        sb.Append(_trial).Append(',').Append(_loc).Append(',').Append(col).Append(',').Append(dep).Append(',').Append(F(_tTarget)).Append(',').Append(F(_tPinch)).Append(',').Append(F(tDot)).Append(',')
           .Append(V(_targetPos)).Append(',').Append(V(_pinchPos)).Append(',').Append(V(_dotPos)).Append(',')
           .Append(M(reach)).Append(',').Append(M(loc)).Append(',').Append(M(perc)).Append('\n');
         File.AppendAllText(_logPath, sb.ToString());
-        Debug.Log($"Exp2TrialController: trial {_trial} reach {reach:F0} mm, localisation {loc:F0} mm, perceived {perc:F0} mm");
+        Debug.Log($"Exp2TrialController: trial {_trial} position {_loc} reach {reach:F0} mm, localisation {loc:F0} mm, perceived {perc:F0} mm");
     }
 
     static AudioClip MakeTone(float hz, float seconds)

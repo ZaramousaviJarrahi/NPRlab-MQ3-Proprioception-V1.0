@@ -26,8 +26,11 @@ public class PinchHoldDetector : MonoBehaviour
     public float holdSeconds = 0.5f;     // how long the fingertip must stay still
     public float holdRadius = 0.01f;     // "still" = within 1 cm of where the hold started
     public float pinchDistance = 0.025f; // also counts as a pinch if thumb tip and index tip are this close
-    [Tooltip("Tracking can drop for a few frames while you hold a pinch. Gaps shorter than this " +
-             "do not cancel the hold; the clock simply keeps running.")]
+    [Tooltip("Once pinched, the pinch only ends when the tips are further apart than this. " +
+             "Stops the pinch flickering on and off when the gap sits near pinchDistance.")]
+    public float releaseDistance = 0.035f;
+    [Tooltip("Tracking can drop, or the pinch can read 'open' for a few frames, while you hold a pinch. " +
+             "Gaps shorter than this do not cancel the hold; the clock simply keeps running.")]
     public float dropoutTolerance = 0.2f;
     public bool diagnostics = true;      // writes the hand state to the log once a second
     [Tooltip("Off: pinches are ignored. The trial controller switches this on only while a target is shown.")]
@@ -54,7 +57,10 @@ public class PinchHoldDetector : MonoBehaviour
     float _pinchStart = -1f;             // when the current pinch began
     float _stillStart = -1f;             // when the fingertip last entered its 1 cm ball
     Vector3 _anchor;                     // centre of that ball
-    readonly List<Vector3> _samples = new List<Vector3>();
+    bool _pinchedLast;                   // pinch state last frame, for the release threshold
+    readonly List<Vector3> _samples = new List<Vector3>();   // pinch points during the still period
+    readonly List<Vector3> _tipSamples = new List<Vector3>();
+    readonly List<Vector3> _thumbSamples = new List<Vector3>();
 
     void Start()
     {
@@ -91,7 +97,10 @@ public class PinchHoldDetector : MonoBehaviour
                                                 Bone(s, OVRPlugin.BoneId.XRHand_ThumbTip)) : -1f;
         bool flag = got && (s.Pinches & OVRPlugin.HandFingerPinch.Index) != 0;
         // Pinch = the headset's own pinch flag OR thumb and index tips within pinchDistance.
-        bool pinched = ok && (flag || (gap >= 0 && gap < pinchDistance));
+        // Once pinched, stay pinched until the tips are clearly apart (releaseDistance).
+        float threshold = _pinchedLast ? releaseDistance : pinchDistance;
+        bool pinched = ok && (flag || (gap >= 0 && gap < threshold));
+        _pinchedLast = pinched;
 
         if (diagnostics && Time.time >= _nextDiag)
         {
@@ -105,42 +114,42 @@ public class PinchHoldDetector : MonoBehaviour
             // Not listening. If the fingers are already pinched when we get armed,
             // they must open first, so a held pinch cannot count for the next target.
             _waitForRelease = pinched;
-            _pinchStart = -1f; _stillStart = -1f; _samples.Clear();
+            _pinchStart = -1f; _stillStart = -1f; ClearSamples();
             return;
         }
 
         if (pinched) _lastPinchedFrame = Time.time;
-        else if (!ok && _pinchStart >= 0 && Time.time - _lastPinchedFrame < dropoutTolerance)
-            return;   // brief tracking dropout during a pinch: wait, do not reset
+        else if (_pinchStart >= 0 && Time.time - _lastPinchedFrame < dropoutTolerance)
+            return;   // brief dropout or brief 'open' reading during a pinch: wait, do not reset
 
         if (!pinched)
         {
             // Fingers open (or hand lost for longer than dropoutTolerance): reset, allow the next hold.
             _waitForRelease = false;
-            _pinchStart = -1f; _stillStart = -1f; _samples.Clear();
+            _pinchStart = -1f; _stillStart = -1f; ClearSamples();
             return;
         }
         if (_waitForRelease) return;
 
         Vector3 tip = Bone(s, OVRPlugin.BoneId.XRHand_IndexTip);
+        Vector3 thumb = Bone(s, OVRPlugin.BoneId.XRHand_ThumbTip);
+        Vector3 pt = (tip + thumb) * 0.5f;            // pinch point: what we measure, so judge stillness on it
         if (_pinchStart < 0) _pinchStart = Time.time;
 
-        if (_stillStart < 0 || Vector3.Distance(tip, _anchor) > holdRadius)
+        if (_stillStart < 0 || Vector3.Distance(pt, _anchor) > holdRadius)
         {
             // Started moving (or first pinched frame): restart the stillness clock here.
-            _anchor = tip; _stillStart = Time.time; _samples.Clear();
+            _anchor = pt; _stillStart = Time.time; ClearSamples();
         }
-        _samples.Add(tip);
+        _samples.Add(pt); _tipSamples.Add(tip); _thumbSamples.Add(thumb);
 
         if (Time.time - _stillStart >= holdSeconds)
         {
-            Vector3 mean = Vector3.zero;
-            foreach (var p in _samples) mean += p;
-            mean /= _samples.Count;
+            Vector3 mean = Mean(_samples);
             float spread = 0f;                                  // largest distance from the mean, mm
             foreach (var p in _samples) spread = Mathf.Max(spread, Vector3.Distance(p, mean));
 
-            Register(mean, Bone(s, OVRPlugin.BoneId.XRHand_ThumbTip), spread * 1000f);
+            Register(Mean(_tipSamples), Mean(_thumbSamples), spread * 1000f);
             _waitForRelease = true;
         }
     }
@@ -149,6 +158,7 @@ public class PinchHoldDetector : MonoBehaviour
     {
         _holdCount++;
         // Pinch point = midpoint of the thumb tip and the index tip: where a pinched object sits.
+        // tip and thumb are both means over the same 0.5 s, so the pinch point is too.
         Vector3 pinchPt = (tip + thumb) * 0.5f;
         Vector3 h = _rig.centerEyeAnchor.localPosition;
         var sb = new StringBuilder();
@@ -165,6 +175,15 @@ public class PinchHoldDetector : MonoBehaviour
         _markerUntil = Time.time + markerSeconds;
         Debug.Log($"PinchHoldDetector: hold {_holdCount} at {tip}, spread {spreadMm:F1} mm");
         OnHold?.Invoke(pinchPt);
+    }
+
+    void ClearSamples() { _samples.Clear(); _tipSamples.Clear(); _thumbSamples.Clear(); }
+
+    static Vector3 Mean(List<Vector3> pts)
+    {
+        Vector3 m = Vector3.zero;
+        foreach (var p in pts) m += p;
+        return pts.Count > 0 ? m / pts.Count : m;
     }
 
     // Same conversion as ControlManager in the Exp 1 app: OVRPlugin is right-handed, Unity left-handed.
