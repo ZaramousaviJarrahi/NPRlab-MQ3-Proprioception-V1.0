@@ -141,7 +141,7 @@ public class Exp2TrialController : MonoBehaviour
 
             // 3. DOT
             _gotDot = false;
-            dot.Begin();
+            dot.Begin(_pinchPos);   // new dot never starts on top of the pinch point
             while (!_gotDot) yield return null;
 
             Save(Time.time);

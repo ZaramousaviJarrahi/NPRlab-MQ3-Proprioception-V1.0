@@ -44,7 +44,7 @@ public class DotLocalizer : MonoBehaviour
     [Tooltip("Drag a URP material here (e.g. Assets/Materials/DefaultYellow). " +
              "Without one, the default sphere material may not render in a URP build.")]
     public Material dotMaterial;
-    public float dotDiameter = 0.03f;           // 3 cm
+    public float dotDiameter = 0.015f;          // 1.5 cm
     public Color idleColour = Color.yellow;
     public Color movingColour = Color.cyan;
     public Color confirmColour = Color.green;
@@ -53,6 +53,9 @@ public class DotLocalizer : MonoBehaviour
     public Vector2 xRange = new Vector2(-0.25f, 0.25f);   // left / right
     public Vector2 yRange = new Vector2(-0.35f, -0.05f);  // below eye level
     public Vector2 zRange = new Vector2(0.30f, 0.60f);    // in front
+    [Tooltip("A new dot never appears closer than this to the pinch point (metres), " +
+             "so it does not start on top of the hand or the answer.")]
+    public float minDistanceFromPinch = 0.10f;
 
     OVRCameraRig _rig;
     Transform _dot;
@@ -104,11 +107,16 @@ public class DotLocalizer : MonoBehaviour
     }
 
     // Called by the trial controller: show a new dot at a random place.
-    public void Begin()
+    public void Begin() => Begin(null);
+
+    // Same, but the dot is kept at least minDistanceFromPinch away from 'avoid' (the pinch point).
+    public void Begin(Vector3? avoid)
     {
+        _avoid = avoid;
         _dot.gameObject.SetActive(true);
         NewDot();
     }
+    Vector3? _avoid;
 
     void Update()
     {
@@ -175,10 +183,17 @@ public class DotLocalizer : MonoBehaviour
         if (fwd.sqrMagnitude < 1e-6f) fwd = Vector3.forward;
         Quaternion yaw = Quaternion.LookRotation(fwd.normalized, Vector3.up);
 
-        Vector3 offset = new Vector3(Random.Range(xRange.x, xRange.y),
-                                     Random.Range(yRange.x, yRange.y),
-                                     Random.Range(zRange.x, zRange.y));
-        _dot.localPosition = headPos + yaw * offset;
+        // Try up to 50 random places; keep the first one far enough from the pinch point.
+        Vector3 pos = headPos;
+        for (int i = 0; i < 50; i++)
+        {
+            Vector3 offset = new Vector3(Random.Range(xRange.x, xRange.y),
+                                         Random.Range(yRange.x, yRange.y),
+                                         Random.Range(zRange.x, zRange.y));
+            pos = headPos + yaw * offset;
+            if (_avoid == null || Vector3.Distance(pos, _avoid.Value) >= minDistanceFromPinch) break;
+        }
+        _dot.localPosition = pos;
         _spawnPos = _dot.localPosition;
         _tSpawn = Time.time;
         _dragging = false;

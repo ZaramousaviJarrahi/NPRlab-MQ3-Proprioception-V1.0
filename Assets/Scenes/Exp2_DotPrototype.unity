@@ -2137,13 +2137,14 @@ MonoBehaviour:
   stickSpeed: 0.15
   requireMoveBeforeConfirm: 1
   dotMaterial: {fileID: 2100000, guid: aaccf03298bebd64a86ba69f38513211, type: 2}
-  dotDiameter: 0.03
+  dotDiameter: 0.015
   idleColour: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
   movingColour: {r: 0, g: 1, b: 1, a: 1}
   confirmColour: {r: 0, g: 1, b: 0, a: 1}
-  xRange: {x: -0.25, y: 0.25}
-  yRange: {x: -0.35, y: -0.05}
-  zRange: {x: 0.3, y: 0.6}
+  xRange: {x: -0.05, y: 0.25}
+  yRange: {x: -0.25, y: -0.05}
+  zRange: {x: 0.2, y: 0.5}
+  minDistanceFromPinch: 0.1
 --- !u!4 &968941039
 Transform:
   m_ObjectHideFlags: 0
@@ -2174,6 +2175,7 @@ MonoBehaviour:
   holdSeconds: 0.5
   holdRadius: 0.01
   pinchDistance: 0.025
+  releaseDistance: 0.035
   dropoutTolerance: 0.2
   diagnostics: 1
   armed: 1
@@ -2197,6 +2199,16 @@ MonoBehaviour:
   dot: {fileID: 0}
   targetMaterial: {fileID: 2100000, guid: 94cb043b82e3b0141b2d8cfe791cb913, type: 2}
   targetDiameter: 0.03
+  useFixedLayout: 1
+  columns:
+  - -0.06
+  - 0.06
+  - 0.18
+  depths:
+  - 0.25
+  - 0.35
+  - 0.45
+  belowEyes: 0.15
   xRange: {x: -0.2, y: 0.2}
   yRange: {x: -0.3, y: -0.1}
   zRange: {x: 0.35, y: 0.5}
