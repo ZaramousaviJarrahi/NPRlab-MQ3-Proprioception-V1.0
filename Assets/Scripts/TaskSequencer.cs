@@ -30,6 +30,12 @@ public class TaskSequencer : MonoBehaviour
     [Tooltip("Shifts the whole grid up (+) or down (-) relative to eye height. Negative puts it " +
              "below eye level, which is usually more comfortable for seated reaching.")]
     public float gridHeightOffset = -0.15f;
+    [Tooltip("Tilts the grid back like a reading stand, so the rows sit at different depths. " +
+             "0 = upright (the original grid). Positive = top row further away, bottom row closer. " +
+             "Tilting rotates the grid as a whole, so every distance and angle BETWEEN targets is " +
+             "unchanged and the three tasks stay matched. Only where the grid sits relative to the " +
+             "participant changes. Example: 30 tilts it by 30 degrees.")]
+    public float gridTiltDegrees = 0f;
 
     [Header("Home position - where the hand starts each trial")]
     [Tooltip("A marker the participant rests their hand on before every trial, so the "
@@ -57,6 +63,10 @@ public class TaskSequencer : MonoBehaviour
            + "radius, so the participant can see they are holding it. Reset to neutral at cue "
            + "onset, so it never informs the reach itself.")]
     public bool homeMarkerFeedback = true;
+
+    [Tooltip("ON = the home marker disappears at the go signal and comes back when the trial ends, "
+           + "so it is not visible while the participant reaches. OFF = always visible (old behaviour).")]
+    public bool hideHomeDuringReach = true;
 
     [Header("Where the grid is anchored")]
     [Tooltip("Captured once from the participant's head position, so the grid sits in front of " +
@@ -282,9 +292,7 @@ public class TaskSequencer : MonoBehaviour
     public Vector3 HomeLocalOffset()
     {
         if (useMeasuredHome && _haveMeasuredHome) return _measuredHomeLocal;
-        return new Vector3(0f,
-                           -gridHeight / 2f - homeBelowBottomRow + gridHeightOffset,
-                           gridDistance - homeTowardParticipant);
+        return ComputedHomeLocal();
     }
 
     /// One line saying where home is and how it got there.
@@ -326,7 +334,9 @@ public class TaskSequencer : MonoBehaviour
         _calibrated = true;
         if (useFixedGrid) ApplyFixedGrid();   // move any targets already on screen
         Debug.Log($"Grid calibrated: {gridWidth}m wide x {gridHeight}m high, " +
-                  $"{gridDistance}m in front, offset {gridHeightOffset}m vertically.");
+                  $"{gridDistance}m in front, offset {gridHeightOffset}m vertically, " +
+                  $"tilted {gridTiltDegrees} deg (rows at {RowDepth(0) * 100f:F1} / {RowDepth(1) * 100f:F1} / " +
+                  $"{RowDepth(2) * 100f:F1} cm in front of the eyes, top to bottom).");
     }
 
     // Exact position of grid slot 1-9. Slot 1 is top-left, 9 is bottom-right.
@@ -336,8 +346,24 @@ public class TaskSequencer : MonoBehaviour
         int row = n / 3;
         int col = n % 3;
         float x = Mathf.Lerp(-gridWidth / 2f, gridWidth / 2f, col / 2f);
-        float y = Mathf.Lerp(gridHeight / 2f, -gridHeight / 2f, row / 2f) + gridHeightOffset;
-        return _gridOrigin + _gridRotation * new Vector3(x, y, gridDistance);
+        float h = Mathf.Lerp(gridHeight / 2f, -gridHeight / 2f, row / 2f);   // + above the centre row
+        return _gridOrigin + _gridRotation * new Vector3(x, RowHeight(h), RowDepthAt(h));
+    }
+
+    // Tilt: a point h metres above the centre row turns about the centre row's line.
+    // Its height shrinks to h*cos and it moves h*sin further away. With tilt 0 this is
+    // exactly the original upright grid.
+    float RowHeight(float h) => gridHeightOffset + h * Mathf.Cos(gridTiltDegrees * Mathf.Deg2Rad);
+    float RowDepthAt(float h) => gridDistance + h * Mathf.Sin(gridTiltDegrees * Mathf.Deg2Rad);
+    float RowDepth(int row) => RowDepthAt(Mathf.Lerp(gridHeight / 2f, -gridHeight / 2f, row / 2f));
+
+    // Computed (not measured) home: below and in front of the BOTTOM row as it sits after tilting.
+    Vector3 ComputedHomeLocal()
+    {
+        float hBottom = -gridHeight / 2f;
+        return new Vector3(0f,
+                           RowHeight(hBottom) - homeBelowBottomRow,
+                           RowDepthAt(hBottom) - homeTowardParticipant);
     }
 
     // Moves every spawned target onto its exact grid slot, overriding the original
@@ -421,9 +447,7 @@ public class TaskSequencer : MonoBehaviour
         if (useMeasuredHome && _haveMeasuredHome)
             return _gridOrigin + _gridRotation * _measuredHomeLocal;
 
-        float y = -gridHeight / 2f - homeBelowBottomRow + gridHeightOffset;
-        float z = gridDistance - homeTowardParticipant;
-        return _gridOrigin + _gridRotation * new Vector3(0f, y, z);
+        return _gridOrigin + _gridRotation * ComputedHomeLocal();
     }
 
     private void UpdateHomeMarker()
@@ -447,7 +471,7 @@ public class TaskSequencer : MonoBehaviour
             ApplyHomeMarkerMaterial();
         }
 
-        _homeMarker.SetActive(true);
+        _homeMarker.SetActive(!_homeHiddenForReach);
         _homeMarker.transform.position = HomePosition();
         _homeMarker.transform.localScale = Vector3.one * homeMarkerSize * _markerScale;
     }
@@ -461,6 +485,18 @@ public class TaskSequencer : MonoBehaviour
     }
 
     private HomeMarkerState _markerState = HomeMarkerState.Neutral;
+
+    /// Hides or shows the home marker without moving it. SessionRunner hides it at the go
+    /// signal and shows it again when the trial ends, so it is only on screen while the
+    /// participant is returning to and holding home.
+    public void SetHomeMarkerVisible(bool visible)
+    {
+        // Remembered, not just applied: spawning the trial's targets re-places the marker
+        // (ApplyFixedGrid -> UpdateHomeMarker), which used to switch it straight back on.
+        _homeHiddenForReach = hideHomeDuringReach && !visible;
+        if (_homeMarker != null) _homeMarker.SetActive(showHomeMarker && !_homeHiddenForReach);
+    }
+    private bool _homeHiddenForReach;
     private float _markerScale = 1f;
 
     /// Shows the participant whether they are holding home.

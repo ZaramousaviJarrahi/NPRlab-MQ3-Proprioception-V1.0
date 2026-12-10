@@ -124,7 +124,11 @@ public class DataRecorder : MonoBehaviour
         //
         // Together these answer "which code produced this file", which nothing else in the
         // row does. Appended, like the columns above, so no existing reader shifts.
-        "app_version,app_commit";
+        "app_version,app_commit," +
+
+        // grid_tilt_deg      TaskSequencer.gridTiltDegrees: 0 = upright grid, positive = top row
+        //                    further away. Appended at the end for the reason given above.
+        "grid_tilt_deg";
 
     void Start()
     {
@@ -459,7 +463,8 @@ public class DataRecorder : MonoBehaviour
             _trialAttempt.ToString(CultureInfo.InvariantCulture),
 
             Clean(Application.version),
-            Clean(BuildStamp)
+            Clean(BuildStamp),
+            _taskSequencer != null ? F(_taskSequencer.gridTiltDegrees) : ""
         });
 
         _writer.WriteLine(row);   // AutoFlush is on, so this reaches disk straight away

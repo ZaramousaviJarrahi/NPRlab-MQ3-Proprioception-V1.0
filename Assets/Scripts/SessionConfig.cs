@@ -225,6 +225,10 @@ public class SessionConfig : MonoBehaviour
                     if (sequencer != null && float.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out float gh))
                     { sequencer.gridHeight = gh; applied.Add($"gridHeight={gh}"); }
                     break;
+                case "gridtilt":
+                    if (sequencer != null && float.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out float gt))
+                    { sequencer.gridTiltDegrees = gt; applied.Add($"gridTilt={gt}"); }
+                    break;
                 case "griddistance":
                     if (sequencer != null && float.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out float gd))
                     { sequencer.gridDistance = gd; applied.Add($"gridDistance={gd}"); }
@@ -480,7 +484,8 @@ public class SessionConfig : MonoBehaviour
 "# Grid geometry in metres. Changing these mid-study breaks comparability.\r\n" +
 "gridWidth    = 0.50\r\n" +
 "gridHeight   = 0.40\r\n" +
-"gridDistance = 0.45\r\n");
+"gridDistance = 0.45\r\n" +
+"gridTilt     = 0\r\n");
             Debug.Log($"SessionConfig: wrote a template at {path}. Copy it, rename it to " +
                       $"{fileName}, and upload it to set up the next participant.");
         }

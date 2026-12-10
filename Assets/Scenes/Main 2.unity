@@ -1767,14 +1767,16 @@ MonoBehaviour:
   useFixedGrid: 1
   gridWidth: 0.5
   gridHeight: 0.4
-  gridDistance: 0.5
-  gridHeightOffset: -0.15
+  gridDistance: 0.42
+  gridHeightOffset: -0.2
+  gridTiltDegrees: 20
   showHomeMarker: 1
   homeBelowBottomRow: -0.2
   homeTowardParticipant: 0.25
   homeMarkerSize: 0.05
   useMeasuredHome: 1
   homeMarkerFeedback: 1
+  hideHomeDuringReach: 1
   anchorToParticipant: 1
   taskA: 2,7,6
   taskB: 4,9,2

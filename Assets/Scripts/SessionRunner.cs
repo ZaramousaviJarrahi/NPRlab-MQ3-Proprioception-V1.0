@@ -1273,6 +1273,8 @@ public class SessionRunner : MonoBehaviour
         // Neutral from this instant. A marker that keeps saying where the hand is would hand
         // back exactly the information the hidden-hand condition removes.
         if (_taskSequencer != null) _taskSequencer.SetHomeMarkerState(TaskSequencer.HomeMarkerState.Neutral);
+        // Out of sight during the reach; it comes back in HandleTrialComplete.
+        if (_taskSequencer != null) _taskSequencer.SetHomeMarkerVisible(false);
         if (_taskSequencer != null) _taskSequencer.StartTrial();
         if (_cues != null) _cues.Go();
 
@@ -1370,6 +1372,7 @@ public class SessionRunner : MonoBehaviour
     private void HandleTrialComplete()
     {
         _trialRunning = false;
+        if (_taskSequencer != null) _taskSequencer.SetHomeMarkerVisible(true);   // back for the return to home
         if (!sessionPlanned) return;
         StartCoroutine(AdvanceAfterRecordingCompletes());
     }
@@ -1431,7 +1434,10 @@ public class SessionRunner : MonoBehaviour
         // Same reason: stopping mid-wait leaves the marker stuck on amber or green, which would
         // then be telling the next participant something about a trial that never ran.
         if (_taskSequencer != null)
+        {
             _taskSequencer.SetHomeMarkerState(TaskSequencer.HomeMarkerState.Neutral);
+            _taskSequencer.SetHomeMarkerVisible(true);   // an abandoned trial must not leave it hidden
+        }
 
         _trialRunning = false;
         waitingToStartTrial = true;
