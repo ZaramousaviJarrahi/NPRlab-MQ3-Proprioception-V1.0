@@ -52,6 +52,19 @@ public class Exp2TrialController : MonoBehaviour
     [Tooltip("Rest between blocks, seconds. Two beeps at the start, one beep at the end.")]
     public float restSeconds = 30f;
 
+    [Header("Session file (step 5)")]
+    [Tooltip("If Exp2Proto/session.txt is on the headset, it sets the participant number, block order and Exp 1 ID " +
+             "(these override the Inspector). After reading, it is renamed to session_used_P<n>_<date>.txt, " +
+             "so the same file can't be used twice by mistake.")]
+    public bool readSessionFile = true;
+    [Tooltip("Exp 1 participant ID, for people who did both experiments. Empty if none.")]
+    public string exp1Id = "";
+
+    // Change this when the code changes. It is saved in every row of the trial file.
+    public const string CodeVersion = "exp2-2026-12-14";
+    string _order = "";                  // ABBA or BAAB
+    string _configSource = "inspector";  // or session.txt
+
     [Header("Dot tool check (baseline)")]
     [Tooltip("Before the blocks: the ball stays VISIBLE and the participant puts the dot on it. No reaching. " +
              "Measures the error of the dot tool itself (hand control, tiredness), separate from hand localisation.")]
@@ -165,6 +178,7 @@ public class Exp2TrialController : MonoBehaviour
         string dir = Path.Combine(Application.persistentDataPath, "Exp2Proto");
         Directory.CreateDirectory(dir);
         string stamp = System.DateTime.Now.ToString("yyyyMMdd_HHmmss");   // same stamp for both files of a session
+        ReadSessionFile(dir, stamp);                                       // participant, order, Exp 1 ID
         _logPath = Path.Combine(dir, "trials_log_P" + participantNumber + "_" + stamp + ".csv");
         _frames = FindFirstObjectByType<Exp2FrameLogger>();
         if (_frames == null) _frames = gameObject.AddComponent<Exp2FrameLogger>();
@@ -175,7 +189,8 @@ public class Exp2TrialController : MonoBehaviour
             "trial,loc_id,col,depth,t_target_s,t_pinch_s,t_dot_s," +
             "target_x,target_y,target_z,pinch_x,pinch_y,pinch_z,dot_x,dot_y,dot_z," +
             "reach_err_mm,loc_err_mm,perceived_err_mm,condition,hand_seen_in_reach," +
-            "participant,block,t_go_s,t_left_home_s,home_x,home_y,home_z\n");
+            "participant,block,t_go_s,t_left_home_s,home_x,home_y,home_z," +
+            "order,exp1_id,code_version,config_source\n");
         Debug.Log("Exp2TrialController: logging to " + _logPath);
 
         yield return new WaitForSeconds(1.5f);           // let tracking settle
@@ -216,7 +231,7 @@ public class Exp2TrialController : MonoBehaviour
             yield return new WaitForSeconds(2.0f);
         }
 
-        string order = participantNumber % 2 == 1 ? "ABBA" : "BAAB";
+        string order = _order;   // from session.txt, or odd = ABBA, even = BAAB
         if (useBlocks) Debug.Log($"Exp2TrialController: participant {participantNumber}, block order {order} (A = visible, B = hidden).");
 
         int nBlocks = useBlocks ? order.Length : 1;
@@ -393,7 +408,7 @@ public class Exp2TrialController : MonoBehaviour
           .Append(handCondition).Append(',').Append(_handSeenThisReach ? 1 : 0).Append(',')
           .Append(participantNumber).Append(',').Append(_block).Append(',')
           .Append(F(_tGo)).Append(',').Append(_tLeftHome >= 0f ? F(_tLeftHome) : "").Append(',')
-          .Append(V(home.homePosition)).Append('\n');
+          .Append(V(home.homePosition)).Append(',').Append(SessionColumns()).Append('\n');
         File.AppendAllText(_logPath, sb.ToString());
         Debug.Log($"Exp2TrialController: trial {_trial} position {_loc} reach {reach:F0} mm, localisation {loc:F0} mm, perceived {perc:F0} mm");
     }
@@ -409,10 +424,51 @@ public class Exp2TrialController : MonoBehaviour
           .Append(V(_targetPos)).Append(",,,,").Append(V(_dotPos)).Append(',')
           .Append(",,").Append(M(tool)).Append(',')
           .Append("ToolCheck,0,").Append(participantNumber).Append(",0,")
-          .Append(F(_tGo)).Append(",,").Append(V(home.homePosition)).Append('\n');
+          .Append(F(_tGo)).Append(",,").Append(V(home.homePosition)).Append(',').Append(SessionColumns()).Append('\n');
         File.AppendAllText(_logPath, sb.ToString());
         Debug.Log($"Exp2TrialController: tool check {_trial} position {_loc}: dot {tool:F0} mm from the ball");
     }
+
+    // Reads Exp2Proto/session.txt, for example:
+    //   participant=7
+    //   order=BAAB
+    //   exp1_id=P12
+    // Lines starting with # are ignored. Any line can be left out.
+    void ReadSessionFile(string dir, string stamp)
+    {
+        string path = Path.Combine(dir, "session.txt");
+        if (readSessionFile && File.Exists(path))
+        {
+            foreach (string raw in File.ReadAllLines(path))
+            {
+                string line = raw.Trim();
+                if (line.Length == 0 || line.StartsWith("#")) continue;
+                int eq = line.IndexOf('=');
+                if (eq < 0) continue;
+                string key = line.Substring(0, eq).Trim().ToLowerInvariant();
+                string val = line.Substring(eq + 1).Trim();
+                if (key == "participant" && int.TryParse(val, out int n)) participantNumber = n;
+                else if (key == "order") _order = val.ToUpperInvariant();
+                else if (key == "exp1_id") exp1Id = val;
+            }
+            _configSource = "session.txt";
+            try { File.Move(path, Path.Combine(dir, "session_used_P" + participantNumber + "_" + stamp + ".txt")); }
+            catch (System.Exception e) { Debug.LogWarning("Exp2TrialController: could not rename session.txt: " + e.Message); }
+        }
+        else if (readSessionFile)
+            Debug.LogWarning("Exp2TrialController: no session.txt on the headset. Using the Inspector values.");
+
+        if (_order != "ABBA" && _order != "BAAB")
+        {
+            if (_order != "") Debug.LogWarning($"Exp2TrialController: order '{_order}' is not ABBA or BAAB. Using odd/even.");
+            _order = participantNumber % 2 == 1 ? "ABBA" : "BAAB";
+        }
+        exp1Id = exp1Id.Replace(",", " ");   // a comma would break the CSV
+        Debug.Log($"Exp2TrialController: participant {participantNumber}, order {_order}, Exp 1 ID '{exp1Id}', " +
+                  $"from {_configSource}, code {CodeVersion}.");
+    }
+
+    string SessionColumns() => _order + "," + exp1Id + "," + CodeVersion + "," + _configSource;
 
     static AudioClip MakeTone(float hz, float seconds)
     {
