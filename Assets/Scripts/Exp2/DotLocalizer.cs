@@ -5,7 +5,7 @@
 //   2. Hold the LEFT index trigger: the dot follows the controller's movement
 //      (it moves by the same amount the controller moves, so it does not jump
 //      to the controller).
-//   3. Press X (left controller): the position is confirmed and saved,
+//   3. Confirm (grip squeeze, or X; see confirmWith): the position is confirmed and saved,
 //      and a new dot appears somewhere else.
 //   Y (left controller) skips to a new dot without saving.
 //
@@ -37,8 +37,14 @@ public class DotLocalizer : MonoBehaviour
     public float stickSpeed = 0.15f;
 
     [Header("Safety")]
-    [Tooltip("X only counts after the dot has been moved, so an early press by mistake does nothing.")]
+    [Tooltip("Confirming only counts after the dot has been moved, so an early press by mistake does nothing.")]
     public bool requireMoveBeforeConfirm = true;
+
+    public enum ConfirmWith { X, Grip }
+    [Tooltip("X: press X (left thumb). Grip: squeeze the left grip (middle finger). " +
+             "Grip only counts when the trigger is released, so a squeeze while dragging does nothing. " +
+             "In thumbstick mode the grip is used for depth, so X is used instead.")]
+    public ConfirmWith confirmWith = ConfirmWith.Grip;
 
     [Header("Dot")]
     [Tooltip("Drag a URP material here (e.g. Assets/Materials/DefaultYellow). " +
@@ -50,9 +56,11 @@ public class DotLocalizer : MonoBehaviour
     public Color confirmColour = Color.green;
 
     [Header("Where new dots appear, relative to the head (metres)")]
-    public Vector2 xRange = new Vector2(-0.25f, 0.25f);   // left / right
-    public Vector2 yRange = new Vector2(-0.35f, -0.05f);  // below eye level
-    public Vector2 zRange = new Vector2(0.30f, 0.60f);    // in front
+    // Same area as the 9 balls (columns -6..18 cm, 25..45 cm ahead) plus a margin,
+    // so the dot never needs a long pull towards the body.
+    public Vector2 xRange = new Vector2(-0.12f, 0.24f);   // left / right
+    public Vector2 yRange = new Vector2(-0.25f, -0.05f);  // below eye level
+    public Vector2 zRange = new Vector2(0.20f, 0.45f);    // in front
     [Tooltip("A new dot never appears closer than this to the pinch point (metres), " +
              "so it does not start on top of the hand or the answer.")]
     public float minDistanceFromPinch = 0.10f;
@@ -159,8 +167,11 @@ public class DotLocalizer : MonoBehaviour
             _lastControllerPos = c;
         }
 
-        if (OVRInput.GetDown(OVRInput.Button.One, L)        // X  (with LTouch, X = Button.One)
-            && (_moved || !requireMoveBeforeConfirm))
+        // Confirm: X (with LTouch, X = Button.One), or a grip squeeze with the trigger released.
+        bool confirmPressed = (confirmWith == ConfirmWith.X || useThumbstick)
+            ? OVRInput.GetDown(OVRInput.Button.One, L)
+            : OVRInput.GetDown(OVRInput.Button.PrimaryHandTrigger, L) && !trigger;
+        if (confirmPressed && (_moved || !requireMoveBeforeConfirm))
         {
             Vector3 confirmed = _dot.localPosition;
             Confirm();

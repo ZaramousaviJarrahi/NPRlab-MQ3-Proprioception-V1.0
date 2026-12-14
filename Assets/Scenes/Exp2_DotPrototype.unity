@@ -2245,14 +2245,15 @@ MonoBehaviour:
   dragGain: 1
   stickSpeed: 0.15
   requireMoveBeforeConfirm: 1
+  confirmWith: 1
   dotMaterial: {fileID: 2100000, guid: aaccf03298bebd64a86ba69f38513211, type: 2}
   dotDiameter: 0.015
   idleColour: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
   movingColour: {r: 0, g: 1, b: 1, a: 1}
   confirmColour: {r: 0, g: 1, b: 0, a: 1}
-  xRange: {x: -0.05, y: 0.25}
+  xRange: {x: -0.12, y: 0.24}
   yRange: {x: -0.25, y: -0.05}
-  zRange: {x: 0.2, y: 0.5}
+  zRange: {x: 0.2, y: 0.45}
   minDistanceFromPinch: 0.1
 --- !u!4 &968941039
 Transform:
@@ -2312,7 +2313,9 @@ MonoBehaviour:
   participantNumber: 1
   repeatsPerBlock: 1
   restSeconds: 5
-  runToolCheck: 0
+  readSessionFile: 1
+  exp1Id: 
+  runToolCheck: 1
   toolCheckRepeats: 1
   home: {fileID: 0}
   holdBeforeGo: {x: 0.5, y: 1}

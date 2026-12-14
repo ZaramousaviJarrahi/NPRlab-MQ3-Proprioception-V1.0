@@ -134,7 +134,7 @@ def main(session):
     t["condition"] = t["condition"].astype(str)
 
     first = t.iloc[0]
-    for k in ["participant", "order", "exp1_id", "code_version", "config_source"]:
+    for k in ["participant", "order", "exp1_id", "code_version", "config_source", "confirm_with"]:
         if k in t.columns:
             v = first[k]
             say(f"{k:15s}{'' if pd.isna(v) else v}")

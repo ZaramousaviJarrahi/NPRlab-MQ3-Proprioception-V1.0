@@ -8,7 +8,8 @@
 //               pinch it, and hold still (PinchHoldDetector decides when).
 //   2. SAVED    A short tone. The target disappears.
 //   3. DOT      The yellow dot appears at a random place. Move it with the LEFT
-//               controller (hold trigger) to where you think you pinched. Press X.
+//               controller (hold trigger) to where you think you pinched. Squeeze the grip
+//               (or press X, see DotLocalizer.confirmWith) to confirm.
 //   4. PAUSE    1 s, then the next target.
 //
 // Saved per trial (tracking space, metres):
@@ -61,7 +62,7 @@ public class Exp2TrialController : MonoBehaviour
     public string exp1Id = "";
 
     // Change this when the code changes. It is saved in every row of the trial file.
-    public const string CodeVersion = "exp2-2026-12-14";
+    public const string CodeVersion = "exp2-2026-12-14b";
     string _order = "";                  // ABBA or BAAB
     string _configSource = "inspector";  // or session.txt
 
@@ -190,7 +191,7 @@ public class Exp2TrialController : MonoBehaviour
             "target_x,target_y,target_z,pinch_x,pinch_y,pinch_z,dot_x,dot_y,dot_z," +
             "reach_err_mm,loc_err_mm,perceived_err_mm,condition,hand_seen_in_reach," +
             "participant,block,t_go_s,t_left_home_s,home_x,home_y,home_z," +
-            "order,exp1_id,code_version,config_source\n");
+            "order,exp1_id,code_version,config_source,confirm_with\n");
         Debug.Log("Exp2TrialController: logging to " + _logPath);
 
         yield return new WaitForSeconds(1.5f);           // let tracking settle
@@ -468,7 +469,7 @@ public class Exp2TrialController : MonoBehaviour
                   $"from {_configSource}, code {CodeVersion}.");
     }
 
-    string SessionColumns() => _order + "," + exp1Id + "," + CodeVersion + "," + _configSource;
+    string SessionColumns() => _order + "," + exp1Id + "," + CodeVersion + "," + _configSource + "," + dot.confirmWith;
 
     static AudioClip MakeTone(float hz, float seconds)
     {
