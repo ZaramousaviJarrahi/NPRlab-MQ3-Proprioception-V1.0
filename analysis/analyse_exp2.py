@@ -174,6 +174,15 @@ def main(session):
                                      + (t.pinch_end_z - t.pinch_z)**2) * 1000
         t["loc_end_dist_mm"] = np.sqrt((t.dot_x - t.pinch_end_x)**2 + (t.dot_y - t.pinch_end_y)**2
                                        + (t.dot_z - t.pinch_end_z)**2) * 1000
+        # HAND CHECK: the hand is still visible, so the person matches the hand they SEE at the
+        # confirm, not where it was at the pinch. Its localisation = dot - hand at confirm.
+        hc = (t.condition == "HandCheck") & t.pinch_end_x.notna()
+        if hc.any():
+            dx = (t.dot_x - t.pinch_end_x) * 1000; dy = (t.dot_y - t.pinch_end_y) * 1000
+            dz = (t.dot_z - t.pinch_end_z) * 1000
+            lat, dep = to_participant_frame(dx, dz, yaw)
+            t.loc[hc, "loc_dist_mm"] = np.sqrt(dx**2 + dy**2 + dz**2)[hc]
+            t.loc[hc, "loc_lat_mm"], t.loc[hc, "loc_vert_mm"], t.loc[hc, "loc_depth_mm"] = lat[hc], dy[hc], dep[hc]
 
     # ---------------------------------------------------------------- QC
     say()
@@ -233,6 +242,8 @@ def main(session):
         for _, r in sub.iterrows():
             say(f"{SHORT[e]:24s}{r.condition:>10s}{r.n:4d}{r.distance_mm:7.1f}{r.spread_mm:8.1f}"
                 f"{r.bias_lateral_mm:7.1f}{r.bias_vertical_mm:7.1f}{r.bias_depth_mm:7.1f}")
+    if (t.condition == "HandCheck").any():
+        say("HandCheck localisation = dot vs the hand at the confirm (the hand is visible then)")
     if not (t.condition == "ToolCheck").any():
         say("tool check: none in this session (Run Tool Check was off)")
 
