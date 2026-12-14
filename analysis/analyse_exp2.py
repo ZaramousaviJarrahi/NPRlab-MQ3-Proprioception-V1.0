@@ -16,6 +16,10 @@ THE THREE ERRORS (per trial, in mm)
     reach         = pinch - target  how well the hand moved
     perceived     = dot   - target  where they think they landed vs the target
     tool check    = dot   - ball    (ball visible, no reach) error of the dot tool itself
+    hand check    = localisation with the hand STILL VISIBLE while the dot is placed:
+                    which point of the hand the person takes as 'the pinch' (personal bias)
+    hand drift    = how far the pinch point moved between the pinch and the dot confirm
+                    (from the frames file). Large drift = the hand did not stay still.
 
 FOR EACH ERROR
     distance  : 3D distance, mm (absolute error)
@@ -161,6 +165,15 @@ def main(session):
             hand_visible_frames=("hand_visible", "sum")).reset_index()
         qc_frames["tracked_pct"] *= 100
         t = t.merge(qc_frames, on=["block", "trial"], how="left")
+        # where the pinch point was at the dot confirm: last tracked frame of the dot phase
+        d = f[(f["phase"] == "dot") & (f["tracked"] == 1)].dropna(subset=["pinch_x"])
+        last = d.groupby(["block", "trial"]).tail(1)[["block", "trial", "pinch_x", "pinch_y", "pinch_z"]]
+        last = last.rename(columns={"pinch_x": "pinch_end_x", "pinch_y": "pinch_end_y", "pinch_z": "pinch_end_z"})
+        t = t.merge(last, on=["block", "trial"], how="left")
+        t["hand_drift_mm"] = np.sqrt((t.pinch_end_x - t.pinch_x)**2 + (t.pinch_end_y - t.pinch_y)**2
+                                     + (t.pinch_end_z - t.pinch_z)**2) * 1000
+        t["loc_end_dist_mm"] = np.sqrt((t.dot_x - t.pinch_end_x)**2 + (t.dot_y - t.pinch_end_y)**2
+                                       + (t.dot_z - t.pinch_end_z)**2) * 1000
 
     # ---------------------------------------------------------------- QC
     say()
@@ -191,6 +204,13 @@ def main(session):
         say(f"hand tracking in the reach: median {tr.median():.0f}%, trials below 90%: {low}")
     else:
         say("no frames file: manipulation check and tracking NOT checked")
+    if "hand_drift_mm" in t.columns:
+        for cond, c in t[t.condition != "ToolCheck"].groupby("condition", sort=False):
+            dr = c["hand_drift_mm"].dropna()
+            if len(dr):
+                say(f"hand drift during dot ({cond}): median {dr.median():.0f} mm, max {dr.max():.0f} mm"
+                    + ("" if cond != "HandCheck" else
+                       f"   (dot vs hand at confirm: {c['loc_end_dist_mm'].mean():.1f} mm)"))
     longr = t[(t.condition != "ToolCheck") & (t.reach_total_s > LONG_REACH_S)]
     say(f"long reaches (go -> pinch > {LONG_REACH_S:.0f} s): {len(longr)}"
         + ("" if longr.empty else "  trials " + ", ".join(
@@ -208,6 +228,8 @@ def main(session):
     say(f"{'':34s}{'n':>4s}{'dist':>7s}{'spread':>8s}{'lat':>7s}{'vert':>7s}{'depth':>7s}")
     for e in ["loc", "perc", "reach", "tool"]:
         sub = byc[byc.error == NAMES[e]]
+        order = {"HandCheck": 0, "Visible": 1, "Hidden": 2, "ToolCheck": 3}
+        sub = sub.sort_values("condition", key=lambda x: x.map(order))
         for _, r in sub.iterrows():
             say(f"{SHORT[e]:24s}{r.condition:>10s}{r.n:4d}{r.distance_mm:7.1f}{r.spread_mm:8.1f}"
                 f"{r.bias_lateral_mm:7.1f}{r.bias_vertical_mm:7.1f}{r.bias_depth_mm:7.1f}")

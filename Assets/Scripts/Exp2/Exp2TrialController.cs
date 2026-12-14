@@ -62,7 +62,7 @@ public class Exp2TrialController : MonoBehaviour
     public string exp1Id = "";
 
     // Change this when the code changes. It is saved in every row of the trial file.
-    public const string CodeVersion = "exp2-2026-12-14b";
+    public const string CodeVersion = "exp2-2026-12-14c";
     string _order = "";                  // ABBA or BAAB
     string _configSource = "inspector";  // or session.txt
 
@@ -73,6 +73,16 @@ public class Exp2TrialController : MonoBehaviour
     [Tooltip("Each of the 9 positions this many times. 2 -> 18 trials, about 3-4 minutes.")]
     public int toolCheckRepeats = 2;
     bool _toolCheck;                              // true while running the tool check
+
+    [Header("Hand check (baseline)")]
+    [Tooltip("After the tool check: a normal reach with the hand VISIBLE, but the hand STAYS visible " +
+             "after the pinch. The ball disappears and the participant puts the dot on their own (seen) " +
+             "pinch point. Measures which point of the hand each person takes as 'the pinch' (personal bias), " +
+             "separate from proprioception. Logged as condition HandCheck, block 0.")]
+    public bool runHandCheck = true;
+    [Tooltip("Each of the 9 positions this many times. 1 -> 9 trials, about 1-2 minutes.")]
+    public int handCheckRepeats = 1;
+    bool _handCheck;                              // true while running the hand check
 
     [Header("Home and go (step 3)")]
     public Exp2Home home;                         // found or added automatically
@@ -232,6 +242,22 @@ public class Exp2TrialController : MonoBehaviour
             yield return new WaitForSeconds(2.0f);
         }
 
+        // HAND CHECK: reach and pinch with the hand visible; the hand STAYS visible while the
+        // dot is put on it. Block 0 in the log, condition HandCheck.
+        if (runHandCheck)
+        {
+            _handCheck = true; _block = 0;
+            Debug.Log($"Exp2TrialController: HAND CHECK, {9 * handCheckRepeats} trials. Put the dot on your (visible) pinch.");
+            int[] deck = new int[9 * Mathf.Max(1, handCheckRepeats)];
+            for (int k = 0; k < deck.Length; k++) deck[k] = k % 9;
+            for (int i = deck.Length - 1; i > 0; i--) { int j = Random.Range(0, i + 1); (deck[i], deck[j]) = (deck[j], deck[i]); }
+            foreach (int loc in deck) yield return RunTrial(loc);
+            _handCheck = false;
+            Debug.Log("Exp2TrialController: hand check done.");
+            _audio.PlayOneShot(_restTone);
+            yield return new WaitForSeconds(2.0f);
+        }
+
         string order = _order;   // from session.txt, or odd = ABBA, even = BAAB
         if (useBlocks) Debug.Log($"Exp2TrialController: participant {participantNumber}, block order {order} (A = visible, B = hidden).");
 
@@ -286,7 +312,8 @@ public class Exp2TrialController : MonoBehaviour
         yield return new WaitForSeconds(pauseBetweenTrials);
     }
 
-    IEnumerator RunTrial()
+    // fixedLoc >= 0: use that position (hand check). Otherwise the next one from the block's deck.
+    IEnumerator RunTrial(int fixedLoc = -1)
     {
         _trial++;
 
@@ -301,10 +328,11 @@ public class Exp2TrialController : MonoBehaviour
         // 1. GO: sound off, marker off, go tone, target on.
         home.EndGuide();
         home.ShowMarker(false);
-        _targetPos = useFixedLayout ? NextFixedTarget() : RandomTarget();
+        if (fixedLoc >= 0) { _loc = fixedLoc; _targetPos = FixedPosition(fixedLoc); }
+        else _targetPos = useFixedLayout ? NextFixedTarget() : RandomTarget();
         _target.localPosition = _targetPos;
         _target.gameObject.SetActive(true);
-        if (handCondition == HandCondition.Visible) _hider.Show(); else _hider.Hide();
+        if (_handCheck || handCondition == HandCondition.Visible) _hider.Show(); else _hider.Hide();
         _handSeenThisReach = !_hider.hidden;   // what really happened, for the log
         _audio.PlayOneShot(_goTone);
         Phase("reach");
@@ -320,7 +348,8 @@ public class Exp2TrialController : MonoBehaviour
 
         // 2. SAVED: tone, target gone, stop listening to pinches
         pinch.armed = false;
-        _hider.Hide();                         // both conditions: no hand from here to the dot confirm
+        if (!_handCheck) _hider.Hide();        // both conditions: no hand from here to the dot confirm
+                                               // (hand check: the hand stays visible)
         _target.gameObject.SetActive(false);
         _audio.PlayOneShot(_tone);
 
@@ -331,6 +360,7 @@ public class Exp2TrialController : MonoBehaviour
         while (!_gotDot) yield return null;
 
         Save(Time.time);
+        _hider.Hide();
 
         // 4. PAUSE
         Phase("pause");
@@ -406,7 +436,7 @@ public class Exp2TrialController : MonoBehaviour
         sb.Append(_trial).Append(',').Append(_loc).Append(',').Append(col).Append(',').Append(dep).Append(',').Append(F(_tTarget)).Append(',').Append(F(_tPinch)).Append(',').Append(F(tDot)).Append(',')
           .Append(V(_targetPos)).Append(',').Append(V(_pinchPos)).Append(',').Append(V(_dotPos)).Append(',')
           .Append(M(reach)).Append(',').Append(M(loc)).Append(',').Append(M(perc)).Append(',')
-          .Append(handCondition).Append(',').Append(_handSeenThisReach ? 1 : 0).Append(',')
+          .Append(_handCheck ? "HandCheck" : handCondition.ToString()).Append(',').Append(_handSeenThisReach ? 1 : 0).Append(',')
           .Append(participantNumber).Append(',').Append(_block).Append(',')
           .Append(F(_tGo)).Append(',').Append(_tLeftHome >= 0f ? F(_tLeftHome) : "").Append(',')
           .Append(V(home.homePosition)).Append(',').Append(SessionColumns()).Append('\n');

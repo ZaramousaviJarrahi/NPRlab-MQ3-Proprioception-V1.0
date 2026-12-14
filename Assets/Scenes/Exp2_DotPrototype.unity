@@ -2317,6 +2317,8 @@ MonoBehaviour:
   exp1Id: 
   runToolCheck: 1
   toolCheckRepeats: 1
+  runHandCheck: 1
+  handCheckRepeats: 1
   home: {fileID: 0}
   holdBeforeGo: {x: 0.5, y: 1}
   targetMaterial: {fileID: 2100000, guid: 94cb043b82e3b0141b2d8cfe791cb913, type: 2}
