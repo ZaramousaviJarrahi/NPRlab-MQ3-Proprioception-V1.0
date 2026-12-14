@@ -102,6 +102,14 @@ public class Exp2TrialController : MonoBehaviour
     AudioClip _tone, _goTone, _restTone;
     int _block;                                   // 1..4, 0 when blocks are off
     float _tGo, _tLeftHome;
+    Exp2FrameLogger _frames;                      // one row per frame for the whole session
+
+    // Tells the frame logger which part of the trial each frame belongs to.
+    void Phase(string p)
+    {
+        if (_frames == null) return;
+        _frames.phase = p; _frames.trial = _trial; _frames.block = _block;
+    }
     string _logPath;
     int _trial;
     Vector3 _headAtStart, _targetPos, _pinchPos;
@@ -156,7 +164,13 @@ public class Exp2TrialController : MonoBehaviour
 
         string dir = Path.Combine(Application.persistentDataPath, "Exp2Proto");
         Directory.CreateDirectory(dir);
-        _logPath = Path.Combine(dir, "trials_log_P" + participantNumber + "_" + System.DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".csv");
+        string stamp = System.DateTime.Now.ToString("yyyyMMdd_HHmmss");   // same stamp for both files of a session
+        _logPath = Path.Combine(dir, "trials_log_P" + participantNumber + "_" + stamp + ".csv");
+        _frames = FindFirstObjectByType<Exp2FrameLogger>();
+        if (_frames == null) _frames = gameObject.AddComponent<Exp2FrameLogger>();
+        _frames.dot = dot; _frames.hider = _hider;
+        _frames.Begin(Path.Combine(dir, "frames_P" + participantNumber + "_" + stamp + ".csv"));
+        Phase("setup");
         File.WriteAllText(_logPath,
             "trial,loc_id,col,depth,t_target_s,t_pinch_s,t_dot_s," +
             "target_x,target_y,target_z,pinch_x,pinch_y,pinch_z,dot_x,dot_y,dot_z," +
@@ -190,6 +204,7 @@ public class Exp2TrialController : MonoBehaviour
         if (runToolCheck)
         {
             _toolCheck = true; _block = 0;
+            Phase("toolcheck");
             Debug.Log($"Exp2TrialController: DOT TOOL CHECK, {9 * toolCheckRepeats} trials. Put the dot on the ball.");
             int[] deck = new int[9 * Mathf.Max(1, toolCheckRepeats)];
             for (int k = 0; k < deck.Length; k++) deck[k] = k % 9;
@@ -219,12 +234,15 @@ public class Exp2TrialController : MonoBehaviour
             if (useBlocks && b < nBlocks - 1)
             {
                 Debug.Log($"Exp2TrialController: block {_block} done. Rest {restSeconds:F0} s.");
+                Phase("rest");
                 _audio.PlayOneShot(_restTone); yield return new WaitForSeconds(0.25f); _audio.PlayOneShot(_restTone);
                 yield return new WaitForSeconds(restSeconds);
                 _audio.PlayOneShot(_restTone);
                 yield return new WaitForSeconds(1.0f);
             }
         }
+        Phase("done");
+        if (_frames != null) _frames.End();
         Debug.Log("Exp2TrialController: SESSION COMPLETE. Log: " + _logPath);
         _audio.PlayOneShot(MakeTone(700f, 0.6f));
     }
@@ -234,6 +252,7 @@ public class Exp2TrialController : MonoBehaviour
     IEnumerator RunToolCheckTrial(int loc)
     {
         _trial++;
+        Phase("toolcheck");
         _hider.Hide();
         _loc = loc;
         _targetPos = FixedPosition(loc);
@@ -247,6 +266,7 @@ public class Exp2TrialController : MonoBehaviour
         while (!_gotDot) yield return null;
         _target.gameObject.SetActive(false);
         Save(Time.time);
+        Phase("pause");
         yield return new WaitForSeconds(pauseBetweenTrials);
     }
 
@@ -255,6 +275,7 @@ public class Exp2TrialController : MonoBehaviour
         _trial++;
 
         // 0. HOME: hand hidden in both conditions; clicks + marker guide it back.
+        Phase("home");
         _hider.Hide();
         home.ShowMarker(true);
         home.BeginGuide();
@@ -270,6 +291,7 @@ public class Exp2TrialController : MonoBehaviour
         if (handCondition == HandCondition.Visible) _hider.Show(); else _hider.Hide();
         _handSeenThisReach = !_hider.hidden;   // what really happened, for the log
         _audio.PlayOneShot(_goTone);
+        Phase("reach");
         _tGo = _tTarget = Time.time;
         _tLeftHome = -1f;
         _gotPinch = false;
@@ -287,6 +309,7 @@ public class Exp2TrialController : MonoBehaviour
         _audio.PlayOneShot(_tone);
 
         // 3. DOT
+        Phase("dot");
         _gotDot = false;
         dot.Begin(_pinchPos);   // new dot never starts on top of the pinch point
         while (!_gotDot) yield return null;
@@ -294,6 +317,7 @@ public class Exp2TrialController : MonoBehaviour
         Save(Time.time);
 
         // 4. PAUSE
+        Phase("pause");
         yield return new WaitForSeconds(pauseBetweenTrials);
     }
 

@@ -2242,7 +2242,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   autoRun: 1
   useThumbstick: 0
-  dragGain: 2
+  dragGain: 1
   stickSpeed: 0.15
   requireMoveBeforeConfirm: 1
   dotMaterial: {fileID: 2100000, guid: aaccf03298bebd64a86ba69f38513211, type: 2}

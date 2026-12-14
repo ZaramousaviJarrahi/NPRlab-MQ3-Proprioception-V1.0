@@ -107,6 +107,10 @@ public class DotLocalizer : MonoBehaviour
     }
 
     // Called by the trial controller: show a new dot at a random place.
+    // Read by Exp2FrameLogger: is the dot on screen, and where (tracking space).
+    public bool DotShown => _dot != null && _dot.gameObject.activeSelf;
+    public Vector3 DotPosition => _dot != null ? _dot.localPosition : Vector3.zero;
+
     public void Begin() => Begin(null);
 
     // Same, but the dot is kept at least minDistanceFromPinch away from 'avoid' (the pinch point).
