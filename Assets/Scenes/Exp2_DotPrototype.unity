@@ -2321,7 +2321,10 @@ MonoBehaviour:
   handCheckRepeats: 1
   home: {fileID: 0}
   holdBeforeGo: {x: 0.5, y: 1}
-  targetMaterial: {fileID: 2100000, guid: 94cb043b82e3b0141b2d8cfe791cb913, type: 2}
+  targetMaterial: {fileID: -8092985853188492503, guid: bd4ae1aeb020d4c048fc0d00021b67e3, type: 3}
+  targetMesh: {fileID: -9063231097541160263, guid: bd4ae1aeb020d4c048fc0d00021b67e3, type: 3}
+  targetLookMaterial: {fileID: 2100000, guid: a928133e374e3a04aaf94c572c1268e6, type: 2}
+  appleStemAndLeaf: 1
   targetDiameter: 0.03
   useFixedLayout: 1
   columns:

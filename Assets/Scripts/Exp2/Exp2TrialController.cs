@@ -62,7 +62,7 @@ public class Exp2TrialController : MonoBehaviour
     public string exp1Id = "";
 
     // Change this when the code changes. It is saved in every row of the trial file.
-    public const string CodeVersion = "exp2-2026-12-14c";
+    public const string CodeVersion = "exp2-2026-12-17b";
     string _order = "";                  // ABBA or BAAB
     string _configSource = "inspector";  // or session.txt
 
@@ -94,6 +94,12 @@ public class Exp2TrialController : MonoBehaviour
 
     [Header("Target")]
     public Material targetMaterial;              // drag a URP material, e.g. Assets/Materials/Lit
+    [Tooltip("Optional: target shape. Drag Assets/Models/Apple_Red here for an apple. Same size and centre as the ball.")]
+    public Mesh targetMesh;
+    [Tooltip("Optional: target colour, e.g. Assets/Materials/DefaultRed. Empty = Target Material. The home marker keeps Target Material.")]
+    public Material targetLookMaterial;
+    [Tooltip("Adds a small brown stem and green leaf on top of the target (decoration only: no collider, centre unchanged).")]
+    public bool appleStemAndLeaf = true;
     public float targetDiameter = 0.03f;         // 3 cm
     [Header("Fixed target layout (step 4)")]
     [Tooltip("ON = the 9 fixed positions below. OFF = random positions (old prototype).")]
@@ -177,7 +183,10 @@ public class Exp2TrialController : MonoBehaviour
         _target = go.transform;
         _target.SetParent(_rig.trackingSpace, false);
         _target.localScale = Vector3.one * targetDiameter;
-        if (targetMaterial != null) go.GetComponent<Renderer>().material = new Material(targetMaterial);
+        if (targetMesh != null) go.GetComponent<MeshFilter>().sharedMesh = targetMesh;   // e.g. apple; centred, 1 unit wide like the ball
+        Material look = targetLookMaterial != null ? targetLookMaterial : targetMaterial;
+        if (look != null) go.GetComponent<Renderer>().material = new Material(look);
+        if (targetMesh != null && appleStemAndLeaf) AddStemAndLeaf(go.transform, look);
         else Debug.LogWarning("Exp2TrialController: no Target Material assigned; the target may be invisible.");
         go.SetActive(false);
 
@@ -291,6 +300,38 @@ public class Exp2TrialController : MonoBehaviour
 
     // One tool-check trial: the ball is shown and STAYS visible; the dot is placed on it.
     // The hand is hidden and not used. Error = dot vs ball = error of the dot tool.
+    // Decoration for the apple target. Children of the target, so they show and hide with it.
+    // Sizes are in target units (1 = target width). The apple body top is at y = 0.4.
+    void AddStemAndLeaf(Transform t, Material baseMat)
+    {
+        var stem = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        stem.name = "Stem";
+        Destroy(stem.GetComponent<Collider>());
+        stem.transform.SetParent(t, false);
+        stem.transform.localPosition = new Vector3(0f, 0.48f, 0f);
+        stem.transform.localRotation = Quaternion.Euler(0f, 0f, -12f);
+        stem.transform.localScale = new Vector3(0.07f, 0.12f, 0.07f);
+        Tint(stem, baseMat, new Color(0.36f, 0.22f, 0.10f));
+
+        var leaf = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        leaf.name = "Leaf";
+        Destroy(leaf.GetComponent<Collider>());
+        leaf.transform.SetParent(t, false);
+        leaf.transform.localPosition = new Vector3(0.13f, 0.50f, 0f);
+        leaf.transform.localRotation = Quaternion.Euler(0f, 20f, 25f);
+        leaf.transform.localScale = new Vector3(0.30f, 0.04f, 0.14f);
+        Tint(leaf, baseMat, new Color(0.25f, 0.62f, 0.20f));
+    }
+
+    static void Tint(GameObject g, Material baseMat, Color c)
+    {
+        var r = g.GetComponent<Renderer>();
+        var m = baseMat != null ? new Material(baseMat) : new Material(r.sharedMaterial);
+        if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c);
+        if (m.HasProperty("_Color")) m.SetColor("_Color", c);
+        r.material = m;
+    }
+
     IEnumerator RunToolCheckTrial(int loc)
     {
         _trial++;
