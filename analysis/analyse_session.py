@@ -876,7 +876,7 @@ def accuracy_table(rows, min_n=10):
     CE, VE and RE per target position within each block.
 
     Computed from the same deviation vectors so the identity RMS(RE)^2 = CE^2 +
-    VE^2 holds - which is also a check that the pipeline is doing what it says.
+    VE^2 holds.
 
     CE is systematic bias, VE is spread around the participant's own mean, RE is
     the plain average distance. CE and RE both contain the depth artefact; VE is
@@ -1338,7 +1338,7 @@ def estimate_lag(vt, vp, rate, frames):
 
     The Quest logger only runs during trials, so its profile has gaps; those are
     left as zeros. The signal is distinctive enough that it still locks on, and
-    the z-score reports how clearly - below about 8 the result should not be
+    the z-score reports how clearly: below about 8 the result should not be
     trusted, and the summary says so.
     """
     import numpy as np
