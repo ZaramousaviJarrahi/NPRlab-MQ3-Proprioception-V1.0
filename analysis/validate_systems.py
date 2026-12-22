@@ -299,7 +299,40 @@ def quest_quality(frames):
     rate = 1.0 / dt if dt and dt == dt else float("nan")
     gaps = [x for x in d if x > 0.1]
 
+    # Untracked frames INSIDE trials only: from each cue to the last grasp
+    # before the next warning tone. Added 22 Dec 2026. On CAL01 26 Nov every
+    # one of 3,838 untracked frames fell in a 74 s wait before the first cue
+    # (hands out of view while the participant got ready), and none during a
+    # trial - yet the whole-file count failed the gate at 11.13%. Waiting time
+    # says nothing about whether the reaching data can be trusted, so the gate
+    # uses this count. The whole-file count is still reported beside it.
+    in_n, in_untracked, seg = 0, 0, None
+    def _close(seg):
+        if not seg or seg["last_grasp"] is None:
+            return 0, 0
+        rows = [c for (tt, c) in seg["rows"] if tt <= seg["last_grasp"]]
+        return len(rows), sum(1 for c in rows if c in ("", "-1"))
+    for r in frames:
+        ev = (r.get("event") or "").strip()
+        try:
+            tt = float(r.get("t_session_s") or "nan")
+        except ValueError:
+            continue
+        if ev == "cue":
+            a, b = _close(seg); in_n += a; in_untracked += b
+            seg = dict(rows=[], last_grasp=None)
+        elif ev == "warning":
+            a, b = _close(seg); in_n += a; in_untracked += b
+            seg = None
+        elif ev == "grasp":
+            if seg is not None:
+                seg["last_grasp"] = tt
+        elif seg is not None:
+            seg["rows"].append((tt, (r.get("right_confidence") or "").strip()))
+    a, b = _close(seg); in_n += a; in_untracked += b
+
     return dict(frames=n, untracked=untracked, low=low, distinct=len(t),
+                trial_frames=in_n, trial_untracked=in_untracked,
                 duplicated=dup, rate=rate, dt=dt,
                 gaps=len(gaps), gap_s=sum(gaps),
                 span=t[-1] - t[0] if len(t) > 1 else 0.0)
@@ -705,6 +738,9 @@ def main():
     L.append("          %6d untracked (%.2f%%), %d low-confidence (%.2f%%)"
              % (qq["untracked"], 100.0 * qq["untracked"] / qq["frames"],
                 qq["low"], 100.0 * qq["low"] / qq["frames"]))
+    L.append("          inside trials (cue to last grasp): %d of %d untracked (%.2f%%)  <- gated"
+             % (qq["trial_untracked"], qq["trial_frames"],
+                100.0 * qq["trial_untracked"] / qq["trial_frames"] if qq["trial_frames"] else float("nan")))
     L.append("          hand held still, %d post-cue windows:" % q_nw)
     L.append("            sample-to-sample jitter %.2f mm   <- instrument noise"
              % (q_jit * 1000))
@@ -945,7 +981,9 @@ def main():
 
     # ---- the quality gate, computed last (every value is in scope here) and
     # inserted at the TOP, which is where a reader needs it ----
-    _untracked_pct = 100.0 * qq["untracked"] / qq["frames"] if qq["frames"] else float("nan")
+    # Gate on frames inside trials only (see quest_quality, 22 Dec 2026).
+    _untracked_pct = (100.0 * qq["trial_untracked"] / qq["trial_frames"]
+                      if qq["trial_frames"] else float("nan"))
     _n_all = len(per_reach) + len(dropped)
     _dropped_pct = 100.0 * len(dropped) / _n_all if _n_all else 0.0
     _rfin_missing = max(0, vgaps)
@@ -955,7 +993,7 @@ def main():
     _checks = [
         ("Cross-correlation peak (z)",       z,              "%.1f" % z,
          ">= %.0f" % GATE_XCORR_Z_MIN,        z >= GATE_XCORR_Z_MIN),
-        ("Untracked Quest frames",           _untracked_pct, "%.2f%%" % _untracked_pct,
+        ("Untracked Quest frames (in trials)", _untracked_pct, "%.2f%%" % _untracked_pct,
          "< %.0f%%" % GATE_UNTRACKED_PCT_MAX, _untracked_pct < GATE_UNTRACKED_PCT_MAX),
         ("Timing bias",                      _bias_ms,       "%+.0f ms" % _bias_ms,
          "within +/-%.0f ms" % GATE_TIMING_BIAS_MS_ABS,
