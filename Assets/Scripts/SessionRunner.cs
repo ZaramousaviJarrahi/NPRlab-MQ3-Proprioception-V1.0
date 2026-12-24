@@ -149,6 +149,10 @@ public class SessionRunner : MonoBehaviour
         _rest = GetComponent<RestBreak>();
         if (_rest == null) _rest = gameObject.AddComponent<RestBreak>();
 
+        // Sync taps, same pattern: added if missing; enableSyncTaps = false turns them off.
+        _sync = GetComponent<SyncTaps>();
+        if (_sync == null) _sync = gameObject.AddComponent<SyncTaps>();
+
         if (_trialCounter != null)
         {
             _trialCounter.OnTrialComplete -= HandleTrialComplete;
@@ -975,6 +979,8 @@ public class SessionRunner : MonoBehaviour
     private FingertipFrameLogger _frameLog;
     private HomeAudioGuide _homeAudio;
     private RestBreak _rest;
+    private SyncTaps _sync;              // sync taps before trial 1 and after the last trial (23 Dec 2026)
+    private bool _syncStartDone = false;
     private Coroutine _startRoutine;
     private Coroutine _rtRoutine;
     private bool _trialRunning;
@@ -1023,7 +1029,24 @@ public class SessionRunner : MonoBehaviour
             return;
         }
 
+        // Before the very first trial of the session: the sync taps, then trial 1 straight
+        // after. Only once - a re-run of an abandoned trial 1 does not repeat them.
+        if (trialIndex == 0 && !_syncStartDone && _sync != null && _sync.enableSyncTaps)
+        {
+            _startRoutine = StartCoroutine(SyncThenArm());
+            return;
+        }
+
         _startRoutine = StartCoroutine(ArmAndStartTrial());
+    }
+
+    // Yielding the IEnumerator (not StartCoroutine) runs both steps inside ONE coroutine,
+    // so stopping _startRoutine (AbandonCurrentTrial) stops whichever step is running.
+    private System.Collections.IEnumerator SyncThenArm()
+    {
+        yield return _sync.Run("sync_start");
+        _syncStartDone = true;
+        yield return ArmAndStartTrial();
     }
 
     // The trial-start sequence: hand at home, warning tone, variable foreperiod, then cue
@@ -1396,6 +1419,11 @@ public class SessionRunner : MonoBehaviour
         trialIndex++;
         PrepareCurrentTrial();
 
+        // Last trial done: the closing sync taps. SyncTaps waits for the last trial's frame
+        // window to close first, so the end of that trial is never cut short.
+        if (currentBlock == "COMPLETE" && _sync != null && _sync.enableSyncTaps)
+            StartCoroutine(_sync.Run("sync_end"));
+
         // trialIndex now equals the number of trials completed, so a rest "after trial 24"
         // starts here when trialIndex is 24. Only on completion: an abandoned trial does not
         // advance, so a re-run never triggers a second rest.
@@ -1422,6 +1450,7 @@ public class SessionRunner : MonoBehaviour
         if (!_trialRunning && _startRoutine == null) return;
         if (_startRoutine != null) { StopCoroutine(_startRoutine); _startRoutine = null; }
         if (_rtRoutine != null) { StopCoroutine(_rtRoutine); _rtRoutine = null; }
+        if (_sync != null) _sync.Cancel();   // abandoned during the start taps: hide the prompt
 
         // Stopping the coroutine mid-wait leaves the home guidance clicking forever, because
         // the End() call it was heading for never runs. Abandoning a trial has to silence it.

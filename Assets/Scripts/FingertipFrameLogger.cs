@@ -71,6 +71,7 @@ public class FingertipFrameLogger : MonoBehaviour
     // False between the warning tone and the cue, while t_since_cue_s is not yet meaningful.
     // Those rows end up with a negative time once the cue restamps the origin.
     private bool _cueStamped = false;
+    private string _syncLabel = "";   // 'sync_start' / 'sync_end' while a sync window is open (added 23 Dec 2026)
 
     [Header("Status (read-only)")]
     public int framesWritten = 0;
@@ -239,6 +240,30 @@ public class FingertipFrameLogger : MonoBehaviour
         BeginWindow(trialNumber, cueKnown: true);
     }
 
+    /// <summary>
+    /// Called by SyncTaps before trial 1 and after the last trial. Opens a short window of its
+    /// own so the sync taps are in the Quest file as well as in Vicon. Marked trial_number 0,
+    /// which no real trial uses, with one event row named by label ('sync_start' / 'sync_end').
+    /// Grasps are not counted inside it. Added 23 Dec 2026.
+    /// </summary>
+    public void OnSync(string label, float seconds)
+    {
+        if (!recordFrames) return;
+        EnsureWired();
+        if (_logging) EndTrial();   // never cut into a trial: SyncTaps waits for it first
+
+        _trialNumber = 0;
+        _graspInTrial = 0;
+        _trialAttempt = 1;          // _lastCueTrial untouched, so real trial attempts are unaffected
+        _cueOnsetTime = Time.time;  // t_since_cue_s counts from the start of the sync window
+        _cueStamped = true;
+        _stopAt = Time.time + seconds;
+        _graspPending = false;
+        _syncLabel = label;
+        _pendingTargetIndex = -4;   // -4 marks 'sync'; see WriteFrame
+        _logging = true;
+    }
+
     private void BeginWindow(int trialNumber, bool cueKnown)
     {
         EnsureWired();
@@ -285,6 +310,7 @@ public class FingertipFrameLogger : MonoBehaviour
     private void HandleCapture(ControlManager.CaptureData d)
     {
         if (!_logging) return;
+        if (_trialNumber == 0) return;   // sync window: not a trial, nothing to count
 
         _graspInTrial++;
         _graspPending = true;
@@ -355,6 +381,11 @@ public class FingertipFrameLogger : MonoBehaviour
             // the cue time is not known yet when they are written. Analysis takes the 'cue'
             // row as t = 0 and works from t_session_s, which is absolute.
             ev = "warning";
+            _pendingTargetIndex = -1;
+        }
+        else if (_pendingTargetIndex == -4)
+        {
+            ev = _syncLabel;        // 'sync_start' or 'sync_end'
             _pendingTargetIndex = -1;
         }
         else if (_graspPending)
